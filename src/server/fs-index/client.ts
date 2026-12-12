@@ -164,6 +164,7 @@ export type FsIndexBrowseOptions = {
 
 export type FsIndexUpdateOptions = {
   full?: boolean
+  noFullFallback?: boolean
   paths?: string[]
   onProgress?: (progress: CliUpdateProgress) => void
   signal?: AbortSignal
@@ -344,6 +345,7 @@ export class FreewindFsIndexClient {
   update(options: FsIndexUpdateOptions = {}): Promise<CliUpdateResponse> {
     const args: string[] = ["update", "--progress", "--json"]
     if (options.full) args.push("--full")
+    if (options.noFullFallback) args.push("--no-full-fallback")
     if (options.paths && options.paths.length > 0) {
       args.push("--", ...options.paths)
     }

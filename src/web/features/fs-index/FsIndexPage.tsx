@@ -131,6 +131,10 @@ export const FsIndexPage = () => {
   const [activeTab, setActiveTab] = useState<"browse" | "settings">("browse")
   const [dirUpdatePath, setDirUpdatePath] = useState("")
   const [cleanDialogOpen, setCleanDialogOpen] = useState(false)
+  const [fullConfirmDialog, setFullConfirmDialog] = useState<{
+    open: boolean
+    reason: string | null
+  }>({ open: false, reason: null })
   const [skippedExpanded, setSkippedExpanded] = useState(false)
 
   // 浏览与检索状态
@@ -177,6 +181,15 @@ export const FsIndexPage = () => {
         fsIndexRebuildTaskTarget(payload.scope ?? "incremental", payload.path),
       run: (requestId, payload) => rebuildFsIndexApi(requestId, payload),
       onCompleted: (result) => {
+        if (result.mode === "requires_full_scan") {
+          setFullConfirmDialog({
+            open: true,
+            reason:
+              result.fallbackReason ??
+              "当前索引无法增量更新，需要全量重扫磁盘。",
+          })
+          return
+        }
         void queryClient.invalidateQueries({ queryKey: fsIndexKeys.all })
         const scopeLabel =
           result.scope === "full"
@@ -440,7 +453,9 @@ export const FsIndexPage = () => {
                 size="sm"
                 variant="outline"
                 disabled={isBusy}
-                onClick={() => void rebuildAction.run({ scope: "full" })}
+                onClick={() =>
+                  setFullConfirmDialog({ open: true, reason: null })
+                }
               >
                 <RefreshCw className="size-3.5" />
                 强制全量重建
@@ -897,6 +912,44 @@ export const FsIndexPage = () => {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* 全量重扫确认弹窗 */}
+      <AlertDialog
+        open={fullConfirmDialog.open}
+        onOpenChange={(open) =>
+          setFullConfirmDialog((prev) => ({ ...prev, open }))
+        }
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {fullConfirmDialog.reason
+                ? "无法增量更新，是否全量重扫磁盘？"
+                : "确认全量重扫磁盘？"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {fullConfirmDialog.reason ? (
+                <span className="block font-medium text-foreground">
+                  原因：{fullConfirmDialog.reason}
+                </span>
+              ) : null}
+              全量扫描会遍历全部已配置的根目录，文件较多时可能耗时较长。你可以选择取消，或确认后继续执行。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setFullConfirmDialog({ open: false, reason: null })
+                void rebuildAction.run({ scope: "full" })
+              }}
+              disabled={isBusy}
+            >
+              确认全量重扫
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 清空索引确认弹窗 */}
       <AlertDialog open={cleanDialogOpen} onOpenChange={setCleanDialogOpen}>

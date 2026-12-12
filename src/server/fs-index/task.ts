@@ -89,6 +89,7 @@ export const runFsIndexRebuildTask = async (options: {
 
   const res = await client.update({
     full: scope === "full",
+    noFullFallback: scope === "incremental",
     paths: scope === "directory" && targetPath ? [targetPath] : undefined,
     signal: options.signal,
     onProgress: (p) => {
@@ -118,7 +119,9 @@ export const runFsIndexRebuildTask = async (options: {
     res.skipped_count > 0 ? `（跳过 ${res.skipped_count} 个无权限路径）` : ""
 
   let message: string
-  if (scope === "directory" && targetPath) {
+  if (res.mode === "requires_full_scan") {
+    message = `需要全量重扫磁盘：${res.fallback_reason ?? "当前无法执行增量更新"}`
+  } else if (scope === "directory" && targetPath) {
     message = `已更新目录 ${targetPath}（${countSummary}）${skippedSuffix}`
   } else if (res.mode === "incremental") {
     message =
