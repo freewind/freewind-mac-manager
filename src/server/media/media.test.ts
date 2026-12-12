@@ -50,12 +50,13 @@ afterEach(async () => {
 })
 
 describe("media library endpoints", () => {
-  it("支持配置目录、扫描、HTTP Range 流式读取、上传与删除", async () => {
+  it("支持统一配置目录并同时扫描图片/视频/音乐、Range 流式读取、上传与删除", async () => {
     const dbDir = createTempDir("cm-media-db-")
     const mediaDir = realpathSync(createTempDir("cm-media-files-"))
     mkdirSync(path.join(mediaDir, "sub"), { recursive: true })
     writeFileSync(path.join(mediaDir, "song.mp3"), "0123456789abcdef")
     writeFileSync(path.join(mediaDir, "sub", "nested.flac"), "nested-audio")
+    writeFileSync(path.join(mediaDir, "movie.mp4"), "video-bytes")
     writeFileSync(
       path.join(mediaDir, "icon.svg"),
       '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
@@ -75,23 +76,23 @@ describe("media library endpoints", () => {
       "Content-Type": "application/json",
     }
 
-    // 1. 添加音乐目录并扫描
-    const addMusicFolder = await fetch(`${base}/api/media/music/folders`, {
+    // 1. 统一添加媒体目录
+    const addFolder = await fetch(`${base}/api/media/folders`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ path: mediaDir, label: "测试音乐" }),
+      body: JSON.stringify({ path: mediaDir, label: "测试媒体库" }),
     })
-    expect(addMusicFolder.status).toBe(201)
-    const folder = (await addMusicFolder.json()) as { id: string }
+    expect(addFolder.status).toBe(201)
+    const folder = (await addFolder.json()) as { id: string }
 
     // 索引未建立时应拒绝直接扫盘并提示先重建索引
-    const unreadyScanRes = await fetch(`${base}/api/media/music/scan`, {
+    const unreadyScanRes = await fetch(`${base}/api/media/scan`, {
       method: "POST",
       headers,
     })
     expect(unreadyScanRes.status).toBe(400)
 
-    // 建立 freewind-fs-index 索引后，扫描直接从索引流式读取（含子目录）
+    // 建立 freewind-fs-index 索引后，扫描一次找出三种媒体文件
     await fsIndex.updateConfig({
       roots: [mediaDir],
       exclude: "",
@@ -101,22 +102,25 @@ describe("media library endpoints", () => {
     })
     await fsIndex.update({ full: true })
 
-    const scanRes = await fetch(`${base}/api/media/music/scan`, {
+    const scanRes = await fetch(`${base}/api/media/scan`, {
       method: "POST",
       headers,
     })
-    if (scanRes.status !== 200) console.error(await scanRes.clone().text())
     expect(scanRes.status).toBe(200)
     const scanBody = (await scanRes.json()) as {
-      items: { id: string; name: string }[]
+      counts: { photos: number; videos: number; music: number }
+      items: { id: string; name: string; kind: string }[]
     }
+    expect(scanBody.counts).toEqual({ photos: 1, videos: 1, music: 2 })
     expect(scanBody.items.map((i) => i.name).sort()).toEqual([
+      "icon.svg",
+      "movie.mp4",
       "nested.flac",
       "song.mp3",
     ])
 
     // 1.5 验证「扫描全部」直接从 fs-index 返回目录树，且不修改已添加目录
-    const discoverRes = await fetch(`${base}/api/media/music/discover`, {
+    const discoverRes = await fetch(`${base}/api/media/discover`, {
       headers,
     })
     expect(discoverRes.status).toBe(200)
@@ -124,14 +128,14 @@ describe("media library endpoints", () => {
       totalFiles: number
       dirs: { path: string; totalCount: number; alreadyAdded: boolean }[]
     }
-    expect(discoverBody.totalFiles).toBeGreaterThanOrEqual(1)
+    expect(discoverBody.totalFiles).toBe(4)
     expect(
-      discoverBody.dirs.some((d) => d.alreadyAdded && d.totalCount >= 1)
+      discoverBody.dirs.some((d) => d.alreadyAdded && d.totalCount === 4)
     ).toBe(true)
 
     // 2. 验证 Range 分段流式响应（206 Partial Content）
     const songId = scanBody.items.find((i) => i.name === "song.mp3")?.id ?? ""
-    const rangeRes = await fetch(`${base}/api/media/music/stream/${songId}`, {
+    const rangeRes = await fetch(`${base}/api/media/stream/${songId}`, {
       headers: {
         Range: "bytes=2-5",
       },
@@ -142,7 +146,7 @@ describe("media library endpoints", () => {
 
     // 3. 上传一首新歌并删除
     const uploadRes = await fetch(
-      `${base}/api/media/music/upload?folderId=${folder.id}&fileName=new.mp3`,
+      `${base}/api/media/upload?folderId=${folder.id}&fileName=new.mp3`,
       {
         method: "POST",
         headers: {
@@ -152,10 +156,15 @@ describe("media library endpoints", () => {
       }
     )
     expect(uploadRes.status).toBe(201)
-    const uploaded = (await uploadRes.json()) as { id: string; name: string }
+    const uploaded = (await uploadRes.json()) as {
+      id: string
+      name: string
+      kind: string
+    }
     expect(uploaded.name).toBe("new.mp3")
+    expect(uploaded.kind).toBe("music")
 
-    const delRes = await fetch(`${base}/api/media/music/items/delete`, {
+    const delRes = await fetch(`${base}/api/media/items/delete`, {
       method: "POST",
       headers,
       body: JSON.stringify({ ids: [uploaded.id] }),
@@ -166,6 +175,7 @@ describe("media library endpoints", () => {
 
     store.close()
   })
+
   it("resolveMediaFolderPath 正确展开 ~ 开头的目录路径", () => {
     expect(resolveMediaFolderPath("~", "/Users/tester")).toBe("/Users/tester")
     expect(resolveMediaFolderPath("~/Downloads/云下载", "/Users/tester")).toBe(

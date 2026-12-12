@@ -7,10 +7,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
+import { MediaLibraryPanel } from "@web/features/media/MediaLibraryPanel"
 import { MediaPageView } from "@web/features/media/MediaPage"
-import { MusicPanel } from "@web/features/media/MusicPanel"
-import { PhotosPanel } from "@web/features/media/PhotosPanel"
-import { VideosPanel } from "@web/features/media/VideosPanel"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -21,11 +19,11 @@ const mockClientApi = vi.hoisted(() => ({
   scanMediaLibrary: vi.fn(),
   deleteMediaItems: vi.fn(),
   uploadMediaFile: vi.fn(),
-  mediaThumbUrl: (kind: string, id: string) => `/api/media/${kind}/thumb/${id}`,
-  mediaStreamUrl: (kind: string, id: string, download = false) =>
-    `/api/media/${kind}/stream/${id}${download ? "?download=1" : ""}`,
-  mediaBatchDownloadUrl: (kind: string, ids: string[]) =>
-    `/api/media/${kind}/download?ids=${ids.join(",")}`,
+  mediaThumbUrl: (id: string) => `/api/media/thumb/${id}`,
+  mediaStreamUrl: (id: string, download = false) =>
+    `/api/media/stream/${id}${download ? "?download=1" : ""}`,
+  mediaBatchDownloadUrl: (ids: string[]) =>
+    `/api/media/download?ids=${ids.join(",")}`,
 }))
 
 vi.mock("@shared/client-api", () => mockClientApi)
@@ -49,16 +47,14 @@ describe("media feature pages", () => {
     cleanup()
   })
 
-  it("PhotosPanel 支持调节列数、Shift 连选与大图预览切换", async () => {
+  it("统一目录支持同时展示图片/视频/音乐，并支持列数调节、Shift 连选与图片预览", async () => {
     mockClientApi.fetchMediaLibrary.mockResolvedValue({
-      kind: "photos",
       lastScannedAt: 2000,
       folders: [
         {
           id: "f1",
-          kind: "photos",
-          path: "/tmp/photos",
-          label: "相册",
+          path: "/tmp/media",
+          label: "媒体目录",
           createdAt: 1000,
         },
       ],
@@ -68,7 +64,7 @@ describe("media feature pages", () => {
           folderId: "f1",
           kind: "photos",
           name: "alpha.jpg",
-          path: "/tmp/photos/alpha.jpg",
+          path: "/tmp/media/alpha.jpg",
           ext: "jpg",
           size: 1024,
           mtimeMs: 3000,
@@ -77,11 +73,24 @@ describe("media feature pages", () => {
           height: 600,
         },
         {
+          id: "v1",
+          folderId: "f1",
+          kind: "videos",
+          name: "clip.mp4",
+          path: "/tmp/media/clip.mp4",
+          ext: "mp4",
+          size: 10240,
+          mtimeMs: 2500,
+          durationSec: 125,
+          width: 1920,
+          height: 1080,
+        },
+        {
           id: "p2",
           folderId: "f1",
           kind: "photos",
           name: "beta.png",
-          path: "/tmp/photos/beta.png",
+          path: "/tmp/media/beta.png",
           ext: "png",
           size: 2048,
           mtimeMs: 2000,
@@ -89,40 +98,32 @@ describe("media feature pages", () => {
           width: 1024,
           height: 768,
         },
-        {
-          id: "p3",
-          folderId: "f1",
-          kind: "photos",
-          name: "gamma.webp",
-          path: "/tmp/photos/gamma.webp",
-          ext: "webp",
-          size: 4096,
-          mtimeMs: 1000,
-          durationSec: null,
-          width: 640,
-          height: 480,
-        },
       ],
     })
 
-    renderWithQuery(<PhotosPanel />)
+    renderWithQuery(
+      <MediaLibraryPanel visibleKinds={["photos", "videos", "music"]} />
+    )
 
-    expect(await screen.findByText("3 张图片")).toBeTruthy()
+    expect(
+      await screen.findByText("共 3 项（图片 2 · 视频 1 · 音乐 0）")
+    ).toBeTruthy()
+    expect(screen.getByText("02:05")).toBeTruthy()
 
     // 调节每行数量（默认 5 列 -> 6 列）
     fireEvent.click(screen.getByRole("button", { name: "增加每行数量" }))
-    expect(window.localStorage.getItem("media.photos.columns")).toBe("6")
+    expect(window.localStorage.getItem("media.grid.columns")).toBe("6")
 
-    // Shift 连选 p1 -> p3
+    // Shift 连选 p1 -> p2
     fireEvent.click(screen.getByRole("button", { name: "选择 alpha.jpg" }))
-    fireEvent.click(screen.getByRole("button", { name: "选择 gamma.webp" }), {
+    fireEvent.click(screen.getByRole("button", { name: "选择 beta.png" }), {
       shiftKey: true,
     })
     expect(await screen.findByText("已选 3 项")).toBeTruthy()
 
     fireEvent.click(screen.getByRole("button", { name: "取消选择" }))
 
-    // 点击卡片打开大图预览并切换下一张
+    // 点击图片打开大图预览并切换下一张
     fireEvent.click(screen.getByRole("button", { name: "预览 alpha.jpg" }))
     expect(
       await screen.findByRole("heading", { name: "alpha.jpg" })
@@ -133,38 +134,53 @@ describe("media feature pages", () => {
     ).toBeTruthy()
   })
 
-  it("VideosPanel 展示时长角标并打开视频播放弹窗", async () => {
+  it("支持播放视频与仅显示音乐时的列表点播", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue()
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {})
+
     mockClientApi.fetchMediaLibrary.mockResolvedValue({
-      kind: "videos",
       lastScannedAt: 2000,
       folders: [
         {
-          id: "v-dir",
-          kind: "videos",
-          path: "/tmp/videos",
-          label: "电影",
+          id: "f1",
+          path: "/tmp/media",
+          label: "媒体目录",
           createdAt: 1000,
         },
       ],
       items: [
         {
           id: "v1",
-          folderId: "v-dir",
+          folderId: "f1",
           kind: "videos",
           name: "clip.mp4",
-          path: "/tmp/videos/clip.mp4",
+          path: "/tmp/media/clip.mp4",
           ext: "mp4",
           size: 10240,
-          mtimeMs: 2000,
+          mtimeMs: 4000,
           durationSec: 125,
           width: 1920,
           height: 1080,
         },
+        {
+          id: "m1",
+          folderId: "f1",
+          kind: "music",
+          name: "song-one.mp3",
+          path: "/tmp/media/song-one.mp3",
+          ext: "mp3",
+          size: 3000,
+          mtimeMs: 3000,
+          durationSec: 180,
+          width: null,
+          height: null,
+        },
       ],
     })
 
-    renderWithQuery(<VideosPanel />)
-
+    const { rerender } = renderWithQuery(
+      <MediaLibraryPanel visibleKinds={["videos"]} />
+    )
     expect(await screen.findByText("02:05")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "播放 clip.mp4" }))
     expect(
@@ -173,124 +189,66 @@ describe("media feature pages", () => {
     await waitFor(() => {
       const videoEl = document.querySelector("video")
       expect(videoEl).not.toBeNull()
-      expect(videoEl?.getAttribute("src")).toContain(
-        "/api/media/videos/stream/v1"
-      )
+      expect(videoEl?.getAttribute("src")).toContain("/api/media/stream/v1")
     })
-  })
-
-  it("MusicPanel 支持歌曲点播与播放模式切换", async () => {
-    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue()
-    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {})
-
-    mockClientApi.fetchMediaLibrary.mockResolvedValue({
-      kind: "music",
-      lastScannedAt: 2000,
-      folders: [
-        {
-          id: "m-dir",
-          kind: "music",
-          path: "/tmp/music",
-          label: "音乐",
-          createdAt: 1000,
-        },
-      ],
-      items: [
-        {
-          id: "m1",
-          folderId: "m-dir",
-          kind: "music",
-          name: "song-one.mp3",
-          path: "/tmp/music/song-one.mp3",
-          ext: "mp3",
-          size: 3000,
-          mtimeMs: 3000,
-          durationSec: 180,
-          width: null,
-          height: null,
-        },
-        {
-          id: "m2",
-          folderId: "m-dir",
-          kind: "music",
-          name: "song-two.flac",
-          path: "/tmp/music/song-two.flac",
-          ext: "flac",
-          size: 8000,
-          mtimeMs: 2000,
-          durationSec: 210,
-          width: null,
-          height: null,
-        },
-      ],
-    })
-
-    renderWithQuery(<MusicPanel />)
-
-    await screen.findByText("2 首歌曲")
-    fireEvent.click(screen.getByRole("button", { name: "播放 song-one.mp3" }))
-
-    expect(await screen.findByText("播放中")).toBeTruthy()
-    const audioEl = document.querySelector("audio")
-    expect(audioEl?.getAttribute("src")).toContain("/api/media/music/stream/m1")
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "切换播放模式：当前顺序循环" })
-    )
-    expect(
-      screen.getByRole("button", { name: "切换播放模式：当前单曲循环" })
-    ).toBeTruthy()
-  })
-  it("MediaPageView 支持在图片、视频、音乐标签间切换", async () => {
-    mockClientApi.fetchMediaLibrary.mockImplementation(
-      async (kind: string) => ({
-        kind,
-        lastScannedAt: 2000,
-        folders: [],
-        items: [],
-      })
-    )
-
-    const onSelectTab = vi.fn()
-    const { rerender } = renderWithQuery(
-      <MediaPageView tab="photos" onSelectTab={onSelectTab} />
-    )
-
-    expect(screen.getByRole("heading", { name: "媒体库" })).toBeTruthy()
-    expect(await screen.findByText("0 张图片")).toBeTruthy()
-
-    fireEvent.click(screen.getByRole("button", { name: "视频" }))
-    expect(onSelectTab).toHaveBeenCalledWith("videos")
 
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
     rerender(
       <QueryClientProvider client={client}>
-        <MediaPageView tab="music" onSelectTab={onSelectTab} />
+        <MediaLibraryPanel visibleKinds={["music"]} />
       </QueryClientProvider>
     )
-    expect(await screen.findByText("0 首歌曲")).toBeTruthy()
+
+    await screen.findByText("共 1 项（音乐 1）")
+    fireEvent.click(screen.getByRole("button", { name: "播放 song-one.mp3" }))
+    expect(await screen.findByText("播放中")).toBeTruthy()
+    const audioEl = document.querySelector("audio")
+    expect(audioEl?.getAttribute("src")).toContain("/api/media/stream/m1")
   })
+
+  it("MediaPageView 支持多选筛选显示的媒体类型", async () => {
+    mockClientApi.fetchMediaLibrary.mockResolvedValue({
+      lastScannedAt: 2000,
+      folders: [],
+      items: [],
+    })
+
+    const onChangeKinds = vi.fn()
+    renderWithQuery(
+      <MediaPageView
+        kinds={["photos", "videos", "music"]}
+        onChangeKinds={onChangeKinds}
+      />
+    )
+
+    expect(screen.getByRole("heading", { name: "媒体库" })).toBeTruthy()
+    expect(
+      await screen.findByText("共 0 项（图片 0 · 视频 0 · 音乐 0）")
+    ).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "视频" }))
+    expect(onChangeKinds).toHaveBeenCalledWith(["photos", "music"])
+  })
+
   it("大数量媒体项启用虚拟列表，只渲染可视区域附近节点", async () => {
     mockClientApi.fetchMediaLibrary.mockResolvedValueOnce({
-      kind: "photos",
       lastScannedAt: 2000,
       folders: [
         {
           id: "f1",
-          kind: "photos",
-          path: "/tmp/photos",
-          label: "海量相册",
+          path: "/tmp/media",
+          label: "海量媒体",
           createdAt: 1000,
         },
       ],
       items: Array.from({ length: 200 }, (_, i) => ({
         id: `p-${i}`,
         folderId: "f1",
-        kind: "photos",
+        kind: "photos" as const,
         name: `photo-${i}.jpg`,
-        path: `/tmp/photos/photo-${i}.jpg`,
+        path: `/tmp/media/photo-${i}.jpg`,
         ext: "jpg",
         size: 1024,
         mtimeMs: 3000 - i,
@@ -300,65 +258,33 @@ describe("media feature pages", () => {
       })),
     })
 
-    const photosView = renderWithQuery(<PhotosPanel />)
-    expect(await screen.findByText("200 张图片")).toBeTruthy()
-    const renderedPhotos = photosView.container.querySelectorAll("img").length
+    const gridView = renderWithQuery(
+      <MediaLibraryPanel visibleKinds={["photos", "videos", "music"]} />
+    )
+    expect(
+      await screen.findByText("共 200 项（图片 200 · 视频 0 · 音乐 0）")
+    ).toBeTruthy()
+    const renderedPhotos = gridView.container.querySelectorAll("img").length
     expect(renderedPhotos).toBeGreaterThan(0)
     expect(renderedPhotos).toBeLessThan(60)
-    photosView.unmount()
+    gridView.unmount()
 
     mockClientApi.fetchMediaLibrary.mockResolvedValueOnce({
-      kind: "videos",
       lastScannedAt: 2000,
       folders: [
         {
-          id: "v1",
-          kind: "videos",
-          path: "/tmp/videos",
-          label: "海量视频",
-          createdAt: 1000,
-        },
-      ],
-      items: Array.from({ length: 120 }, (_, i) => ({
-        id: `v-${i}`,
-        folderId: "v1",
-        kind: "videos",
-        name: `video-${i}.mp4`,
-        path: `/tmp/videos/video-${i}.mp4`,
-        ext: "mp4",
-        size: 10240,
-        mtimeMs: 3000 - i,
-        durationSec: 60,
-        width: 1920,
-        height: 1080,
-      })),
-    })
-
-    const videosView = renderWithQuery(<VideosPanel />)
-    expect(await screen.findByText("120 个视频")).toBeTruthy()
-    const renderedVideos = videosView.container.querySelectorAll("img").length
-    expect(renderedVideos).toBeGreaterThan(0)
-    expect(renderedVideos).toBeLessThan(50)
-    videosView.unmount()
-
-    mockClientApi.fetchMediaLibrary.mockResolvedValueOnce({
-      kind: "music",
-      lastScannedAt: 2000,
-      folders: [
-        {
-          id: "m1",
-          kind: "music",
-          path: "/tmp/music",
+          id: "f1",
+          path: "/tmp/media",
           label: "海量音乐",
           createdAt: 1000,
         },
       ],
       items: Array.from({ length: 200 }, (_, i) => ({
         id: `m-${i}`,
-        folderId: "m1",
-        kind: "music",
+        folderId: "f1",
+        kind: "music" as const,
         name: `track-${i}.mp3`,
-        path: `/tmp/music/track-${i}.mp3`,
+        path: `/tmp/media/track-${i}.mp3`,
         ext: "mp3",
         size: 3000,
         mtimeMs: 3000 - i,
@@ -368,9 +294,11 @@ describe("media feature pages", () => {
       })),
     })
 
-    const musicView = renderWithQuery(<MusicPanel />)
-    expect(await screen.findByText("200 首歌曲")).toBeTruthy()
-    const renderedTracks = musicView.container.querySelectorAll("li").length
+    const listView = renderWithQuery(
+      <MediaLibraryPanel visibleKinds={["music"]} />
+    )
+    expect(await screen.findByText("共 200 项（音乐 200）")).toBeTruthy()
+    const renderedTracks = listView.container.querySelectorAll("li").length
     expect(renderedTracks).toBeGreaterThan(0)
     expect(renderedTracks).toBeLessThan(50)
   })

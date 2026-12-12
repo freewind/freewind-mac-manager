@@ -9,34 +9,29 @@ import {
   uploadMediaFile,
 } from "@shared/client-api"
 import { describeError } from "@shared/format"
-import type { MediaKind } from "@shared/media"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { toast } from "sonner"
 
 export const mediaKeys = {
   all: ["media"] as const,
-  kind: (kind: MediaKind) => ["media", kind] as const,
-  library: (kind: MediaKind) => ["media", kind, "library"] as const,
-  discover: (kind: MediaKind) => ["media", kind, "discover"] as const,
+  library: () => ["media", "library"] as const,
+  discover: () => ["media", "discover"] as const,
 }
 
-export const useMediaLibraryQuery = (kind: MediaKind) =>
+export const useMediaLibraryQuery = () =>
   useQuery({
-    queryKey: mediaKeys.library(kind),
-    queryFn: ({ signal }) => fetchMediaLibrary(kind, { signal }),
+    queryKey: mediaKeys.library(),
+    queryFn: ({ signal }) => fetchMediaLibrary({ signal }),
   })
 
-export const useDiscoverMediaFoldersQuery = (
-  kind: MediaKind,
-  enabled: boolean
-) => {
+export const useDiscoverMediaFoldersQuery = (enabled: boolean) => {
   const [progress, setProgress] = useState<MediaDiscoverProgress | null>(null)
   const query = useQuery({
-    queryKey: mediaKeys.discover(kind),
+    queryKey: mediaKeys.discover(),
     queryFn: ({ signal }) => {
       setProgress(null)
-      return discoverMediaFoldersStream(kind, {
+      return discoverMediaFoldersStream({
         signal,
         onProgress: setProgress,
       })
@@ -47,13 +42,13 @@ export const useDiscoverMediaFoldersQuery = (
   return { ...query, progress }
 }
 
-export const useAddMediaFolder = (kind: MediaKind) => {
+export const useAddMediaFolder = () => {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: { path: string; label?: string }) =>
-      addMediaFolder(kind, { path: input.path, label: input.label }),
+      addMediaFolder({ path: input.path, label: input.label }),
     onSuccess: (folder) => {
-      void queryClient.invalidateQueries({ queryKey: mediaKeys.kind(kind) })
+      void queryClient.invalidateQueries({ queryKey: mediaKeys.all })
       toast.success(`已添加目录：${folder.label || folder.path}`)
     },
     onError: (error) => {
@@ -62,12 +57,12 @@ export const useAddMediaFolder = (kind: MediaKind) => {
   })
 }
 
-export const useDeleteMediaFolder = (kind: MediaKind) => {
+export const useDeleteMediaFolder = () => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (folderId: string) => deleteMediaFolder(kind, folderId),
+    mutationFn: (folderId: string) => deleteMediaFolder(folderId),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: mediaKeys.kind(kind) })
+      void queryClient.invalidateQueries({ queryKey: mediaKeys.all })
       toast.success("已移除媒体目录配置")
     },
     onError: (error) => {
@@ -76,14 +71,14 @@ export const useDeleteMediaFolder = (kind: MediaKind) => {
   })
 }
 
-export const useScanMediaLibrary = (kind: MediaKind) => {
+export const useScanMediaLibrary = () => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => scanMediaLibrary(kind),
+    mutationFn: () => scanMediaLibrary(),
     onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: mediaKeys.kind(kind) })
+      void queryClient.invalidateQueries({ queryKey: mediaKeys.all })
       toast.success(
-        `扫描完成：共 ${result.scannedCount} 项（${result.folderCount} 个目录）`
+        `扫描完成：共 ${result.scannedCount} 项（图片 ${result.counts.photos} · 视频 ${result.counts.videos} · 音乐 ${result.counts.music}）`
       )
     },
     onError: (error) => {
@@ -92,12 +87,12 @@ export const useScanMediaLibrary = (kind: MediaKind) => {
   })
 }
 
-export const useDeleteMediaItems = (kind: MediaKind) => {
+export const useDeleteMediaItems = () => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (ids: string[]) => deleteMediaItems(kind, ids),
+    mutationFn: (ids: string[]) => deleteMediaItems(ids),
     onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: mediaKeys.kind(kind) })
+      void queryClient.invalidateQueries({ queryKey: mediaKeys.all })
       if (result.failed.length > 0) {
         toast.warning(
           `已删除 ${result.deletedIds.length} 项，失败 ${result.failed.length} 项`
@@ -114,7 +109,7 @@ export const useDeleteMediaItems = (kind: MediaKind) => {
   })
 }
 
-export const useMediaUpload = (kind: MediaKind) => {
+export const useMediaUpload = () => {
   const queryClient = useQueryClient()
   const [uploading, setUploading] = useState(false)
 
@@ -124,14 +119,14 @@ export const useMediaUpload = (kind: MediaKind) => {
     let uploaded = 0
     try {
       for (const file of files) {
-        await uploadMediaFile(kind, folderId, file)
+        await uploadMediaFile(folderId, file)
         uploaded += 1
       }
-      void queryClient.invalidateQueries({ queryKey: mediaKeys.kind(kind) })
+      void queryClient.invalidateQueries({ queryKey: mediaKeys.all })
       toast.success(`已上传 ${uploaded} 个文件`)
     } catch (error) {
       if (uploaded > 0) {
-        void queryClient.invalidateQueries({ queryKey: mediaKeys.kind(kind) })
+        void queryClient.invalidateQueries({ queryKey: mediaKeys.all })
       }
       toast.error(`上传中断（已成功 ${uploaded} 个）：${describeError(error)}`)
     } finally {

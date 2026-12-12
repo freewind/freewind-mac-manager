@@ -2,38 +2,37 @@ import type { MediaKind } from "@shared/media"
 import { PageHeader } from "@web/components/custom/PageHeader"
 import { ToggleGroup, ToggleGroupItem } from "@web/components/ui/toggle-group"
 import { Film, Images, type LucideIcon, Music } from "lucide-react"
-import { MusicPanel } from "./MusicPanel"
-import { PhotosPanel } from "./PhotosPanel"
-import { MEDIA_TABS, useMediaTab } from "./useMediaTab"
-import { VideosPanel } from "./VideosPanel"
+import { MediaLibraryPanel } from "./MediaLibraryPanel"
+import { MEDIA_FILTER_OPTIONS, useMediaKinds } from "./useMediaTab"
 
-const TAB_ICONS: Record<MediaKind, LucideIcon> = {
+const KIND_ICONS: Record<MediaKind, LucideIcon> = {
   photos: Images,
   videos: Film,
   music: Music,
 }
 
 type MediaPageViewProps = {
-  tab: MediaKind
-  onSelectTab: (tab: MediaKind) => void
+  kinds: readonly MediaKind[]
+  onChangeKinds: (next: readonly MediaKind[]) => void
 }
 
-export const MediaPageView = ({ tab, onSelectTab }: MediaPageViewProps) => (
+export const MediaPageView = ({ kinds, onChangeKinds }: MediaPageViewProps) => (
   <div className="flex h-full flex-col overflow-hidden">
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2.5 sm:px-4">
       <div className="flex items-center gap-2">
         <PageHeader title="媒体库" />
       </div>
       <ToggleGroup
+        multiple
         variant="outline"
-        value={[tab]}
+        aria-label="筛选显示的媒体类型"
+        value={[...kinds]}
         onValueChange={(values) => {
-          const next = values[0]
-          if (next) onSelectTab(next as MediaKind)
+          onChangeKinds(values as MediaKind[])
         }}
       >
-        {MEDIA_TABS.map((item) => {
-          const Icon = TAB_ICONS[item.key]
+        {MEDIA_FILTER_OPTIONS.map((item) => {
+          const Icon = KIND_ICONS[item.key]
           return (
             <ToggleGroupItem
               key={item.key}
@@ -49,14 +48,12 @@ export const MediaPageView = ({ tab, onSelectTab }: MediaPageViewProps) => (
     </header>
 
     <div className="min-h-0 flex-1 overflow-hidden">
-      {tab === "photos" ? <PhotosPanel /> : null}
-      {tab === "videos" ? <VideosPanel /> : null}
-      {tab === "music" ? <MusicPanel /> : null}
+      <MediaLibraryPanel visibleKinds={kinds} />
     </div>
   </div>
 )
 
 export const MediaPage = () => {
-  const { tab, selectTab } = useMediaTab()
-  return <MediaPageView tab={tab} onSelectTab={selectTab} />
+  const { kinds, setKinds } = useMediaKinds()
+  return <MediaPageView kinds={kinds} onChangeKinds={setKinds} />
 }

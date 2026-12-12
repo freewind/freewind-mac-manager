@@ -10,7 +10,6 @@ import type {
 } from "@shared/api-contract"
 import { MediaItemSchema } from "@shared/api-contract/schemas/media"
 import { ApiPath } from "@shared/api-path"
-import type { MediaKind } from "@shared/media"
 import {
   ApiRequestError,
   assertWriteOnline,
@@ -22,35 +21,31 @@ import { beginWrite } from "./write-activity"
 
 const mediaApi = createDomainClient<"media">()
 
-export const fetchMediaLibrary = async (
-  kind: MediaKind,
-  options?: { signal?: AbortSignal }
-): Promise<MediaLibraryResponse> =>
+export const fetchMediaLibrary = async (options?: {
+  signal?: AbortSignal
+}): Promise<MediaLibraryResponse> =>
   unwrapResponse<MediaLibraryResponse>(
-    await mediaApi.api.media[":kind"].$get(
-      { param: { kind } },
+    await mediaApi.api.media.$get(
+      undefined,
       options?.signal ? { init: { signal: options.signal } } : undefined
     )
   )
 
 export const addMediaFolder = async (
-  kind: MediaKind,
   body: AddMediaFolderBody
 ): Promise<MediaFolder> =>
   unwrapResponse<MediaFolder>(
-    await mediaApi.api.media[":kind"].folders.$post({
-      param: { kind },
+    await mediaApi.api.media.folders.$post({
       json: body,
     })
   )
 
 export const deleteMediaFolder = async (
-  kind: MediaKind,
   folderId: string
 ): Promise<ActionResponse> =>
   unwrapResponse<ActionResponse>(
-    await mediaApi.api.media[":kind"].folders[":folderId"].$delete({
-      param: { kind, folderId },
+    await mediaApi.api.media.folders[":folderId"].$delete({
+      param: { folderId },
     })
   )
 
@@ -62,33 +57,29 @@ export type MediaDiscoverProgress = {
   percent: number
 }
 
-export const discoverMediaFoldersStream = async (
-  kind: MediaKind,
-  options?: {
-    signal?: AbortSignal
-    onProgress?: (progress: MediaDiscoverProgress) => void
-  }
-): Promise<MediaDiscoverResponse> => {
-  const streamPath = ApiPath.mediaDiscoverStream.replace(
-    ":kind",
-    encodeURIComponent(kind)
+export const discoverMediaFoldersStream = async (options?: {
+  signal?: AbortSignal
+  onProgress?: (progress: MediaDiscoverProgress) => void
+}): Promise<MediaDiscoverResponse> => {
+  const response = await fetch(
+    resolveTargetApiPath(ApiPath.mediaDiscoverStream),
+    {
+      method: "GET",
+      headers: {
+        Accept: "text/event-stream",
+      },
+      signal: options?.signal,
+    }
   )
-  const response = await fetch(resolveTargetApiPath(streamPath), {
-    method: "GET",
-    headers: {
-      Accept: "text/event-stream",
-    },
-    signal: options?.signal,
-  })
   if (!response.ok || !response.body) {
     let message = `查找失败（HTTP ${response.status}）`
     try {
-      const body = (await response.json()) as { message?: unknown }
-      if (typeof body?.message === "string" && body.message) {
-        message = body.message
+      const payload = (await response.json()) as { message?: unknown }
+      if (typeof payload.message === "string" && payload.message.trim()) {
+        message = payload.message
       }
     } catch {
-      // ignore
+      // 忽略非 JSON 错误体
     }
     throw new ApiRequestError(message, response.status)
   }
@@ -96,111 +87,89 @@ export const discoverMediaFoldersStream = async (
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ""
-  let finalResult: MediaDiscoverResponse | null = null
+  let result: MediaDiscoverResponse | null = null
 
-  const processBlock = (block: string) => {
+  const handleEvent = (rawBlock: string) => {
+    const lines = rawBlock.split("\n")
     let eventName = "message"
     const dataLines: string[] = []
-    for (const rawLine of block.split(/\r?\n/)) {
-      if (rawLine.startsWith("event:")) {
-        eventName = rawLine.slice(6).trim()
-      } else if (rawLine.startsWith("data:")) {
-        dataLines.push(rawLine.slice(5).trimStart())
+    for (const line of lines) {
+      if (line.startsWith("event:")) {
+        eventName = line.slice("event:".length).trim()
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice("data:".length).trimStart())
       }
     }
-    if (dataLines.length === 0) return
-    const payload = JSON.parse(dataLines.join("\n")) as unknown
+    const rawData = dataLines.join("\n").trim()
+    if (!rawData) return
+    const parsed = JSON.parse(rawData) as unknown
     if (eventName === "progress") {
-      options?.onProgress?.(payload as MediaDiscoverProgress)
+      options?.onProgress?.(parsed as MediaDiscoverProgress)
     } else if (eventName === "result") {
-      finalResult = payload as MediaDiscoverResponse
+      result = parsed as MediaDiscoverResponse
     } else if (eventName === "error") {
       const msg =
-        typeof payload === "object" &&
-        payload !== null &&
-        "message" in payload &&
-        typeof (payload as { message: unknown }).message === "string"
-          ? (payload as { message: string }).message
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "message" in parsed &&
+        typeof (parsed as { message: unknown }).message === "string"
+          ? (parsed as { message: string }).message
           : "全盘索引查找失败"
-      throw new ApiRequestError(msg, null, payload)
+      throw new ApiRequestError(msg, 500, parsed)
     }
   }
 
   while (true) {
-    const { done, value } = await reader.read()
-    if (value) {
-      buffer += decoder.decode(value, { stream: true })
-      const parts = buffer.split(/\r?\n\r?\n/)
-      buffer = parts.pop() ?? ""
-      for (const part of parts) {
-        if (part.trim()) processBlock(part)
-      }
-    }
+    const { value, done } = await reader.read()
     if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let boundary = buffer.indexOf("\n\n")
+    while (boundary !== -1) {
+      const block = buffer.slice(0, boundary)
+      buffer = buffer.slice(boundary + 2)
+      if (block.trim()) handleEvent(block)
+      boundary = buffer.indexOf("\n\n")
+    }
   }
-  buffer += decoder.decode()
-  if (buffer.trim()) processBlock(buffer)
-
-  if (!finalResult) {
-    throw new ApiRequestError("查找连接中断，未收到完整结果", null)
+  const tail = buffer.trim()
+  if (tail) handleEvent(tail)
+  if (!result) {
+    throw new ApiRequestError("未收到全盘索引结果", 500)
   }
-  return finalResult
+  return result
 }
 
-export const discoverMediaFolders = async (
-  kind: MediaKind
-): Promise<MediaDiscoverResponse> =>
-  unwrapResponse<MediaDiscoverResponse>(
-    await mediaApi.api.media[":kind"].discover.$get({ param: { kind } })
-  )
-
-export const scanMediaLibrary = async (
-  kind: MediaKind
-): Promise<MediaScanResponse> =>
-  unwrapResponse<MediaScanResponse>(
-    await mediaApi.api.media[":kind"].scan.$post({ param: { kind } })
-  )
+export const scanMediaLibrary = async (): Promise<MediaScanResponse> =>
+  unwrapResponse<MediaScanResponse>(await mediaApi.api.media.scan.$post())
 
 export const deleteMediaItems = async (
-  kind: MediaKind,
   ids: string[]
 ): Promise<DeleteMediaItemsResponse> =>
   unwrapResponse<DeleteMediaItemsResponse>(
-    await mediaApi.api.media[":kind"].items.delete.$post({
-      param: { kind },
+    await mediaApi.api.media.items.delete.$post({
       json: { ids },
     })
   )
 
-export const mediaThumbUrl = (kind: MediaKind, itemId: string): string =>
+export const mediaThumbUrl = (itemId: string): string =>
   resolveTargetApiPath(
-    ApiPath.mediaThumb
-      .replace(":kind", encodeURIComponent(kind))
-      .replace(":itemId", encodeURIComponent(itemId))
+    ApiPath.mediaThumb.replace(":itemId", encodeURIComponent(itemId))
   )
 
-export const mediaStreamUrl = (
-  kind: MediaKind,
-  itemId: string,
-  download = false
-): string => {
-  const base = ApiPath.mediaStream
-    .replace(":kind", encodeURIComponent(kind))
-    .replace(":itemId", encodeURIComponent(itemId))
+export const mediaStreamUrl = (itemId: string, download = false): string => {
+  const base = ApiPath.mediaStream.replace(
+    ":itemId",
+    encodeURIComponent(itemId)
+  )
   return resolveTargetApiPath(download ? `${base}?download=1` : base)
 }
 
-export const mediaBatchDownloadUrl = (
-  kind: MediaKind,
-  ids: readonly string[]
-): string => {
-  const base = ApiPath.mediaDownload.replace(":kind", encodeURIComponent(kind))
+export const mediaBatchDownloadUrl = (ids: readonly string[]): string => {
   const query = new URLSearchParams({ ids: ids.join(",") })
-  return resolveTargetApiPath(`${base}?${query}`)
+  return resolveTargetApiPath(`${ApiPath.mediaDownload}?${query}`)
 }
 
 export const uploadMediaFile = (
-  kind: MediaKind,
   folderId: string,
   file: File,
   options?: { onProgress?: (percent: number) => void }
@@ -208,12 +177,11 @@ export const uploadMediaFile = (
   new Promise((resolve, reject) => {
     assertWriteOnline()
     const endWrite = beginWrite()
-    const base = ApiPath.mediaUpload.replace(":kind", encodeURIComponent(kind))
     const query = new URLSearchParams({
       folderId,
       fileName: file.name,
     })
-    const uploadPath = `${base}?${query}`
+    const uploadPath = `${ApiPath.mediaUpload}?${query}`
     const request = new XMLHttpRequest()
     request.open("POST", resolveTargetApiPath(uploadPath))
     request.setRequestHeader("content-type", "application/octet-stream")

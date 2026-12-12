@@ -13,13 +13,17 @@ import type {
   MediaDiscoverResponse,
   MediaItem,
 } from "@shared/api-contract"
-import { MEDIA_EXTENSIONS, type MediaKind } from "@shared/media"
+import {
+  ALL_MEDIA_EXTENSIONS,
+  detectMediaKind,
+  type MediaKind,
+} from "@shared/media"
 import type { MediaStore } from "./store"
 
 const execFileAsync = promisify(execFile)
 
 const MAX_SCAN_DEPTH = 12
-const MAX_MEDIA_ITEMS = 20_000
+const MAX_MEDIA_ITEMS = 30_000
 const SKIP_DIR_NAMES = [".git", "node_modules", ".Trash", "$RECYCLE.BIN"]
 
 export const mediaItemIdFor = (kind: MediaKind, realFilePath: string): string =>
@@ -69,22 +73,22 @@ const probeVideoOrAudio = async (
   }
 }
 
-export type ScanKindResult = {
+export type ScanLibraryResult = {
   items: MediaItem[]
   folderCount: number
+  counts: Record<MediaKind, number>
   scannedAt: number
 }
 
 /**
- * 扫描某类媒体库下所有已配置目录，统一通过 `freewind-fs-index search --jsonl` 流式读取，
- * 不再在应用内遍历文件系统。
+ * 扫描所有已配置媒体目录，统一通过 `freewind-fs-index search --jsonl` 一次检索
+ * 图片、视频与音乐三种格式并按扩展名归类。
  */
-export const scanKindLibrary = async (
+export const scanMediaLibrary = async (
   store: MediaStore,
-  kind: MediaKind,
   options?: { fsIndex?: FreewindFsIndexClient; signal?: AbortSignal }
-): Promise<ScanKindResult> => {
-  const folders = store.listFolders(kind)
+): Promise<ScanLibraryResult> => {
+  const folders = store.listFolders()
   const client = options?.fsIndex ?? getFsIndexClient()
   const status = await client.status(options?.signal)
   if (!status.ready) {
@@ -95,13 +99,18 @@ export const scanKindLibrary = async (
   }
 
   const existingMap = new Map<string, MediaItem>()
-  for (const existing of store.listItems(kind).items) {
+  for (const existing of store.listItems().items) {
     existingMap.set(existing.id, existing)
   }
 
   const discovered: MediaItem[] = []
   const seenIds = new Set<string>()
   const needProbe: MediaItem[] = []
+  const counts: Record<MediaKind, number> = {
+    photos: 0,
+    videos: 0,
+    music: 0,
+  }
 
   const pushCandidate = (
     folderId: string,
@@ -111,6 +120,9 @@ export const scanKindLibrary = async (
     mtimeMs: number
   ): void => {
     if (discovered.length >= MAX_MEDIA_ITEMS) return
+    const kind = detectMediaKind(entryName)
+    if (!kind) return
+
     const realPath = filePath
     const id = mediaItemIdFor(kind, realPath)
     if (seenIds.has(id)) return
@@ -138,12 +150,13 @@ export const scanKindLibrary = async (
       durationSec: unchanged ? cached.durationSec : null,
     }
     discovered.push(item)
+    counts[kind] += 1
     if (!unchanged && (kind === "videos" || kind === "music")) {
       needProbe.push(item)
     }
   }
 
-  const extensions = [...MEDIA_EXTENSIONS[kind]]
+  const extensions = [...ALL_MEDIA_EXTENSIONS]
   const excludeRules = SKIP_DIR_NAMES.map((name) => `${name}/`)
 
   for (const folder of folders) {
@@ -185,10 +198,11 @@ export const scanKindLibrary = async (
       : a.name.localeCompare(b.name)
   )
   const scannedAt = Date.now()
-  store.replaceItemsForKind(kind, discovered, scannedAt)
+  store.replaceAllItems(discovered, scannedAt)
   return {
     items: discovered,
     folderCount: folders.length,
+    counts,
     scannedAt,
   }
 }
@@ -204,12 +218,10 @@ export type MediaDiscoverProgress = {
 }
 
 /**
- * 通过 `freewind-fs-index search --jsonl` 流式筛选全盘匹配的媒体文件并聚合成目录树，
- * 支持 AbortSignal 终止子进程。
+ * 通过 `freewind-fs-index search --jsonl` 流式筛选全盘匹配图片、视频或音乐的目录并聚合成目录树。
  */
 export const discoverMediaDirectoriesAsync = async (
   store: MediaStore,
-  kind: MediaKind,
   options?: {
     fsIndex?: FreewindFsIndexClient
     signal?: AbortSignal
@@ -227,7 +239,7 @@ export const discoverMediaDirectoriesAsync = async (
 
   const totalNodes = status.dir_count + status.file_count
   const existingFolderPaths = new Set(
-    store.listFolders(kind).map((folder) => folder.path)
+    store.listFolders().map((folder) => folder.path)
   )
 
   const dirMap = new Map<string, MediaDiscoverDir>()
@@ -269,7 +281,7 @@ export const discoverMediaDirectoriesAsync = async (
   await client.searchStream({
     kind: "file",
     noHidden: true,
-    ext: [...MEDIA_EXTENSIONS[kind]],
+    ext: [...ALL_MEDIA_EXTENSIONS],
     exclude: SKIP_DIR_NAMES.map((name) => `${name}/`),
     maxDepth: 64,
     limit: DISCOVER_MAX_FILES,
@@ -316,7 +328,6 @@ export const discoverMediaDirectoriesAsync = async (
 
   const dirs = [...dirMap.values()].sort((a, b) => a.path.localeCompare(b.path))
   return {
-    kind,
     rootPath: "/",
     totalFiles: matchedFiles,
     totalDirs: dirs.length,

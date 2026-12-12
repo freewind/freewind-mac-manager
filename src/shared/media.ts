@@ -1,9 +1,15 @@
 /**
- * 媒体库（图片相册 / 视频库 / 音乐播放器）公共纯规则（前后端共用）。
+ * 媒体库（图片 / 视频 / 音乐）公共纯规则（前后端共用）。
  */
 
 export const MEDIA_KINDS = ["photos", "videos", "music"] as const
 export type MediaKind = (typeof MEDIA_KINDS)[number]
+
+export const MEDIA_KIND_LABELS: Readonly<Record<MediaKind, string>> = {
+  photos: "图片",
+  videos: "视频",
+  music: "音乐",
+}
 
 export const MEDIA_EXTENSIONS: Readonly<Record<MediaKind, readonly string[]>> =
   {
@@ -25,30 +31,43 @@ export const MEDIA_EXTENSIONS: Readonly<Record<MediaKind, readonly string[]>> =
     music: ["mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "aiff", "alac"],
   }
 
-export const MEDIA_GRID_LIMITS: Readonly<
-  Record<MediaKind, { minCols: number; maxCols: number; defaultCols: number }>
-> = {
-  photos: { minCols: 2, maxCols: 10, defaultCols: 5 },
-  videos: { minCols: 2, maxCols: 8, defaultCols: 4 },
-  music: { minCols: 1, maxCols: 4, defaultCols: 1 },
-}
+export const ALL_MEDIA_EXTENSIONS: readonly string[] = Array.from(
+  new Set([
+    ...MEDIA_EXTENSIONS.photos,
+    ...MEDIA_EXTENSIONS.videos,
+    ...MEDIA_EXTENSIONS.music,
+  ])
+)
+
+export const MEDIA_GRID_LIMITS = {
+  minCols: 2,
+  maxCols: 10,
+  defaultCols: 5,
+} as const
 
 export type MediaPlayMode = "sequence" | "loop-one" | "shuffle"
 
-export const isMediaExtension = (
-  kind: MediaKind,
-  filename: string
-): boolean => {
+export const detectMediaKind = (filename: string): MediaKind | null => {
   const dot = filename.lastIndexOf(".")
-  if (dot <= 0) return false
+  if (dot <= 0) return null
   const ext = filename.slice(dot + 1).toLowerCase()
-  return MEDIA_EXTENSIONS[kind].includes(ext)
+  for (const kind of MEDIA_KINDS) {
+    if (MEDIA_EXTENSIONS[kind].includes(ext)) {
+      return kind
+    }
+  }
+  return null
 }
 
-export const clampGridColumns = (kind: MediaKind, cols: number): number => {
-  const limits = MEDIA_GRID_LIMITS[kind]
-  if (!Number.isInteger(cols)) return limits.defaultCols
-  return Math.min(limits.maxCols, Math.max(limits.minCols, cols))
+export const isMediaExtension = (kind: MediaKind, filename: string): boolean =>
+  detectMediaKind(filename) === kind
+
+export const clampGridColumns = (cols: number): number => {
+  if (!Number.isInteger(cols)) return MEDIA_GRID_LIMITS.defaultCols
+  return Math.min(
+    MEDIA_GRID_LIMITS.maxCols,
+    Math.max(MEDIA_GRID_LIMITS.minCols, cols)
+  )
 }
 
 export const applyRangeSelection = (input: {

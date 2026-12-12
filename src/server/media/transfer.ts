@@ -26,7 +26,7 @@ import { PublicOperationError } from "@server/common/public-error"
 import { DATA_DIR } from "@server/env"
 import { triggerDirectoryRefreshBestEffort } from "@server/fs-index/client"
 import { API_BASE } from "@shared/api-path"
-import { isMediaExtension, MEDIA_KINDS, type MediaKind } from "@shared/media"
+import { detectMediaKind, type MediaKind } from "@shared/media"
 import type { Context } from "hono"
 import { mediaItemIdFor } from "./scanner"
 import type { MediaStore } from "./store"
@@ -67,12 +67,8 @@ const MIME_BY_EXT: Record<string, string> = {
   alac: "audio/mp4",
 }
 
-const isMediaKind = (value: string): value is MediaKind =>
-  (MEDIA_KINDS as readonly string[]).includes(value)
-
 export const isPathInsideConfiguredFolders = (
   store: MediaStore,
-  kind: MediaKind,
   targetPath: string
 ): boolean => {
   let realTarget: string
@@ -83,7 +79,7 @@ export const isPathInsideConfiguredFolders = (
   } catch {
     return false
   }
-  const folders = store.listFolders(kind)
+  const folders = store.listFolders()
   return folders.some((folder) => {
     try {
       const realRoot = realpathSync(folder.path)
@@ -227,17 +223,13 @@ export const registerMediaTransferEndpoints = (
   app: AppHono,
   store: MediaStore
 ): void => {
-  app.get(`${API_BASE}/media/:kind/thumb/:itemId`, async (c) => {
-    const kind = c.req.param("kind") ?? ""
+  app.get(`${API_BASE}/media/thumb/:itemId`, async (c) => {
     const itemId = c.req.param("itemId") ?? ""
-    if (!isMediaKind(kind)) {
-      return c.json({ message: "不支持的媒体类型" }, 400)
-    }
-    const item = store.getItemById(kind, itemId)
-    if (!item || !isPathInsideConfiguredFolders(store, kind, item.path)) {
+    const item = store.getItemById(itemId)
+    if (!item || !isPathInsideConfiguredFolders(store, item.path)) {
       return c.json({ message: "媒体文件不存在" }, 404)
     }
-    if (kind === "photos" && item.ext === "svg") {
+    if (item.kind === "photos" && item.ext === "svg") {
       const stat = statSync(item.path)
       return streamToWebResponse(createReadStream(item.path), 200, {
         "Cache-Control": "private, max-age=3600",
@@ -246,7 +238,7 @@ export const registerMediaTransferEndpoints = (
       })
     }
     const thumbPath = await generateThumbFile(
-      kind,
+      item.kind,
       item.id,
       item.path,
       item.mtimeMs
@@ -259,7 +251,7 @@ export const registerMediaTransferEndpoints = (
         "Content-Length": String(stat.size),
       })
     }
-    if (kind === "photos") {
+    if (item.kind === "photos") {
       const stat = statSync(item.path)
       const mime =
         MIME_BY_EXT[item.ext.toLowerCase()] ?? "application/octet-stream"
@@ -272,25 +264,17 @@ export const registerMediaTransferEndpoints = (
     return c.json({ message: "无法生成缩略图" }, 404)
   })
 
-  app.get(`${API_BASE}/media/:kind/stream/:itemId`, (c) => {
-    const kind = c.req.param("kind") ?? ""
+  app.get(`${API_BASE}/media/stream/:itemId`, (c) => {
     const itemId = c.req.param("itemId") ?? ""
-    if (!isMediaKind(kind)) {
-      return c.json({ message: "不支持的媒体类型" }, 400)
-    }
-    const item = store.getItemById(kind, itemId)
-    if (!item || !isPathInsideConfiguredFolders(store, kind, item.path)) {
+    const item = store.getItemById(itemId)
+    if (!item || !isPathInsideConfiguredFolders(store, item.path)) {
       return c.json({ message: "媒体文件不存在" }, 404)
     }
     const download = c.req.query("download") === "1"
     return streamFileWithRange(c, item.path, item.ext, item.name, download)
   })
 
-  app.get(`${API_BASE}/media/:kind/download`, async (c) => {
-    const kind = c.req.param("kind") ?? ""
-    if (!isMediaKind(kind)) {
-      return c.json({ message: "不支持的媒体类型" }, 400)
-    }
+  app.get(`${API_BASE}/media/download`, async (c) => {
     const rawIds = c.req.query("ids") ?? ""
     const ids = rawIds
       .split(",")
@@ -300,8 +284,8 @@ export const registerMediaTransferEndpoints = (
       return c.json({ message: "缺少下载条目 ID" }, 400)
     }
     const items = store
-      .getItemsByIds(kind, ids)
-      .filter((item) => isPathInsideConfiguredFolders(store, kind, item.path))
+      .getItemsByIds(ids)
+      .filter((item) => isPathInsideConfiguredFolders(store, item.path))
     if (items.length === 0) {
       return c.json({ message: "没有可下载的媒体文件" }, 404)
     }
@@ -317,7 +301,7 @@ export const registerMediaTransferEndpoints = (
 
     const tmpZip = path.join(
       os.tmpdir(),
-      `cm-media-${kind}-${Date.now()}-${Math.random().toString(16).slice(2)}.zip`
+      `cm-media-${Date.now()}-${Math.random().toString(16).slice(2)}.zip`
     )
     try {
       await execFileAsync(
@@ -332,7 +316,7 @@ export const registerMediaTransferEndpoints = (
         {
           "Content-Type": "application/zip",
           "Content-Length": String(stat.size),
-          "Content-Disposition": `attachment; filename="${kind}-batch-${items.length}.zip"`,
+          "Content-Disposition": `attachment; filename="media-batch-${items.length}.zip"`,
         },
         () => rmSync(tmpZip, { force: true })
       )
@@ -347,21 +331,18 @@ export const registerMediaTransferEndpoints = (
     }
   })
 
-  app.post(`${API_BASE}/media/:kind/upload`, async (c) => {
-    const kind = c.req.param("kind") ?? ""
-    if (!isMediaKind(kind)) {
-      return c.json({ message: "不支持的媒体类型" }, 400)
-    }
+  app.post(`${API_BASE}/media/upload`, async (c) => {
     const folderId = c.req.query("folderId") ?? ""
     const rawFileName = c.req.query("fileName") ?? ""
     const safeName = path.basename(rawFileName).trim()
     if (!folderId || !safeName) {
       return c.json({ message: "缺少目标目录或文件名" }, 400)
     }
-    if (!isMediaExtension(kind, safeName)) {
+    const kind = detectMediaKind(safeName)
+    if (!kind) {
       return c.json({ message: `不支持的文件格式：${safeName}` }, 400)
     }
-    const folder = store.getFolder(kind, folderId)
+    const folder = store.getFolder(folderId)
     if (!folder || !existsSync(folder.path)) {
       return c.json({ message: "目标目录不存在" }, 404)
     }
@@ -421,14 +402,13 @@ export const registerMediaTransferEndpoints = (
 
 export const deleteMediaItemsSafe = (
   store: MediaStore,
-  kind: MediaKind,
   ids: readonly string[]
 ): {
   deletedIds: string[]
   failed: { id: string; reason: string }[]
   message: string
 } => {
-  const items = store.getItemsByIds(kind, ids)
+  const items = store.getItemsByIds(ids)
   const itemById = new Map(items.map((item) => [item.id, item]))
   const deletedIds: string[] = []
   const deletedPaths: string[] = []
@@ -440,7 +420,7 @@ export const deleteMediaItemsSafe = (
       failed.push({ id, reason: "记录不存在" })
       continue
     }
-    if (!isPathInsideConfiguredFolders(store, kind, item.path)) {
+    if (!isPathInsideConfiguredFolders(store, item.path)) {
       failed.push({ id, reason: "文件不在已配置目录内或已不存在" })
       continue
     }
@@ -456,7 +436,7 @@ export const deleteMediaItemsSafe = (
     }
   }
 
-  store.deleteItemsByIds(kind, deletedIds)
+  store.deleteItemsByIds(deletedIds)
   if (deletedPaths.length > 0) triggerDirectoryRefreshBestEffort(deletedPaths)
   return {
     deletedIds,

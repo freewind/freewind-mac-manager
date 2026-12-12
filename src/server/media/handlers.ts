@@ -10,12 +10,11 @@ import { PublicOperationError } from "@server/common/public-error"
 import type { FreewindFsIndexClient } from "@server/fs-index/client"
 import { mediaRoutes } from "@shared/api-contract/routes/media"
 import { API_BASE } from "@shared/api-path"
-import { MEDIA_KINDS, type MediaKind } from "@shared/media"
 import { streamSSE } from "hono/streaming"
 import {
   discoverMediaDirectoriesAsync,
   type MediaDiscoverProgress,
-  scanKindLibrary,
+  scanMediaLibrary,
 } from "./scanner"
 import type { MediaStore } from "./store"
 import { deleteMediaItemsSafe } from "./transfer"
@@ -39,13 +38,11 @@ export const createMediaApp = (
 ) =>
   createDomainApp()
     .openapi(mediaRoutes.getMediaLibrary, (c) => {
-      const params = c.req.valid("param")
       try {
-        const folders = store.listFolders(params.kind)
-        const { items, lastScannedAt } = store.listItems(params.kind)
+        const folders = store.listFolders()
+        const { items, lastScannedAt } = store.listItems()
         return c.json(
           {
-            kind: params.kind,
             folders,
             items,
             lastScannedAt,
@@ -57,7 +54,6 @@ export const createMediaApp = (
       }
     })
     .openapi(mediaRoutes.addMediaFolder, (c) => {
-      const params = c.req.valid("param")
       const body = c.req.valid("json")
       try {
         const resolved = resolveMediaFolderPath(body.path)
@@ -69,11 +65,11 @@ export const createMediaApp = (
           throw new PublicOperationError(400, "只支持添加真实存在的普通目录")
         }
         const real = realpathSync(resolved)
-        if (store.findFolderByPath(params.kind, real)) {
+        if (store.findFolderByPath(real)) {
           throw new PublicOperationError(409, `目录已添加：${real}`)
         }
         const label = body.label?.trim() || path.basename(real) || real
-        const created = store.addFolder(params.kind, real, label)
+        const created = store.addFolder(real, label)
         return c.json(created, 201)
       } catch (error) {
         return respondPublicError(c, error)
@@ -82,7 +78,7 @@ export const createMediaApp = (
     .openapi(mediaRoutes.deleteMediaFolder, (c) => {
       const params = c.req.valid("param")
       try {
-        const removed = store.deleteFolder(params.kind, params.folderId)
+        const removed = store.deleteFolder(params.folderId)
         if (!removed) {
           throw new PublicOperationError(404, "目录不存在")
         }
@@ -92,9 +88,8 @@ export const createMediaApp = (
       }
     })
     .openapi(mediaRoutes.discoverMediaFolders, async (c) => {
-      const params = c.req.valid("param")
       try {
-        const result = await discoverMediaDirectoriesAsync(store, params.kind, {
+        const result = await discoverMediaDirectoriesAsync(store, {
           fsIndex,
         })
         return c.json(result, 200)
@@ -103,14 +98,13 @@ export const createMediaApp = (
       }
     })
     .openapi(mediaRoutes.scanMediaLibrary, async (c) => {
-      const params = c.req.valid("param")
       try {
-        const result = await scanKindLibrary(store, params.kind, { fsIndex })
+        const result = await scanMediaLibrary(store, { fsIndex })
         return c.json(
           {
-            kind: params.kind,
             scannedCount: result.items.length,
             folderCount: result.folderCount,
+            counts: result.counts,
             scannedAt: result.scannedAt,
             items: result.items,
           },
@@ -121,10 +115,9 @@ export const createMediaApp = (
       }
     })
     .openapi(mediaRoutes.deleteMediaItems, (c) => {
-      const params = c.req.valid("param")
       const body = c.req.valid("json")
       try {
-        return c.json(deleteMediaItemsSafe(store, params.kind, body.ids), 200)
+        return c.json(deleteMediaItemsSafe(store, body.ids), 200)
       } catch (error) {
         return respondPublicError(c, error)
       }
@@ -135,12 +128,7 @@ export const registerMediaDiscoverStreamEndpoint = (
   store: MediaStore,
   fsIndex?: FreewindFsIndexClient
 ) => {
-  app.get(`${API_BASE}/media/:kind/discover/stream`, (c) => {
-    const rawKind = c.req.param("kind")
-    if (!(MEDIA_KINDS as readonly string[]).includes(rawKind)) {
-      return c.json({ message: "不支持的媒体类型" }, 400)
-    }
-    const kind = rawKind as MediaKind
+  app.get(`${API_BASE}/media/discover/stream`, (c) => {
     return streamSSE(c, async (stream) => {
       const controller = new AbortController()
       stream.onAbort(() => {
@@ -166,7 +154,7 @@ export const registerMediaDiscoverStreamEndpoint = (
         })
       }
       try {
-        const result = await discoverMediaDirectoriesAsync(store, kind, {
+        const result = await discoverMediaDirectoriesAsync(store, {
           fsIndex,
           signal: controller.signal,
           onProgress: (p) => {

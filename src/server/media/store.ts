@@ -6,6 +6,8 @@ import { CACHE_DATABASE_FILE, SETTINGS_DATABASE_FILE } from "@server/env"
 import type { MediaFolder, MediaItem } from "@shared/api-contract"
 import type { MediaKind } from "@shared/media"
 
+const UNIFIED_FOLDER_KIND = "all"
+
 const SETTINGS_SCHEMA = `
   CREATE TABLE IF NOT EXISTS media_folder (
     id TEXT PRIMARY KEY,
@@ -63,7 +65,6 @@ type ItemRow = {
 
 const toFolder = (row: FolderRow): MediaFolder => ({
   id: row.id,
-  kind: row.kind as MediaKind,
   path: row.path,
   label: row.label,
   createdAt: row.created_at,
@@ -100,6 +101,59 @@ export class MediaStore {
     this.cacheDb = new DatabaseSync(cacheDbPath)
     this.cacheDb.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")
     this.cacheDb.exec(CACHE_SCHEMA)
+
+    this.migrateLegacyFolders()
+  }
+
+  /** 将历史按 photos/videos/music 拆分的目录配置平滑合并为统一媒体库目录。 */
+  private migrateLegacyFolders(): void {
+    const legacyRows = this.settingsDb
+      .prepare(
+        "SELECT id, kind, path, label, created_at FROM media_folder WHERE kind != ? ORDER BY created_at ASC, id ASC"
+      )
+      .all(UNIFIED_FOLDER_KIND) as FolderRow[]
+    if (legacyRows.length === 0) return
+
+    const existingUnified = this.settingsDb
+      .prepare(
+        "SELECT id, kind, path, label, created_at FROM media_folder WHERE kind = ?"
+      )
+      .all(UNIFIED_FOLDER_KIND) as FolderRow[]
+    const canonicalByPath = new Map<string, string>()
+    for (const row of existingUnified) {
+      canonicalByPath.set(row.path, row.id)
+    }
+
+    const deleteFolderStmt = this.settingsDb.prepare(
+      "DELETE FROM media_folder WHERE id = ?"
+    )
+    const promoteFolderStmt = this.settingsDb.prepare(
+      "UPDATE media_folder SET kind = ? WHERE id = ?"
+    )
+    const rebindItemsStmt = this.cacheDb.prepare(
+      "UPDATE media_item SET folder_id = ? WHERE folder_id = ?"
+    )
+
+    this.settingsDb.exec("BEGIN")
+    this.cacheDb.exec("BEGIN")
+    try {
+      for (const row of legacyRows) {
+        const existingId = canonicalByPath.get(row.path)
+        if (existingId) {
+          rebindItemsStmt.run(existingId, row.id)
+          deleteFolderStmt.run(row.id)
+        } else {
+          canonicalByPath.set(row.path, row.id)
+          promoteFolderStmt.run(UNIFIED_FOLDER_KIND, row.id)
+        }
+      }
+      this.cacheDb.exec("COMMIT")
+      this.settingsDb.exec("COMMIT")
+    } catch (error) {
+      this.cacheDb.exec("ROLLBACK")
+      this.settingsDb.exec("ROLLBACK")
+      throw error
+    }
   }
 
   close(): void {
@@ -107,37 +161,36 @@ export class MediaStore {
     this.cacheDb.close()
   }
 
-  listFolders(kind: MediaKind): MediaFolder[] {
+  listFolders(): MediaFolder[] {
     const rows = this.settingsDb
       .prepare(
         "SELECT id, kind, path, label, created_at FROM media_folder WHERE kind = ? ORDER BY created_at ASC, id ASC"
       )
-      .all(kind) as FolderRow[]
+      .all(UNIFIED_FOLDER_KIND) as FolderRow[]
     return rows.map(toFolder)
   }
 
-  getFolder(kind: MediaKind, folderId: string): MediaFolder | null {
+  getFolder(folderId: string): MediaFolder | null {
     const row = this.settingsDb
       .prepare(
         "SELECT id, kind, path, label, created_at FROM media_folder WHERE kind = ? AND id = ?"
       )
-      .get(kind, folderId) as FolderRow | undefined
+      .get(UNIFIED_FOLDER_KIND, folderId) as FolderRow | undefined
     return row ? toFolder(row) : null
   }
 
-  findFolderByPath(kind: MediaKind, resolvedPath: string): MediaFolder | null {
+  findFolderByPath(resolvedPath: string): MediaFolder | null {
     const row = this.settingsDb
       .prepare(
         "SELECT id, kind, path, label, created_at FROM media_folder WHERE kind = ? AND path = ?"
       )
-      .get(kind, resolvedPath) as FolderRow | undefined
+      .get(UNIFIED_FOLDER_KIND, resolvedPath) as FolderRow | undefined
     return row ? toFolder(row) : null
   }
 
-  addFolder(kind: MediaKind, resolvedPath: string, label: string): MediaFolder {
+  addFolder(resolvedPath: string, label: string): MediaFolder {
     const folder: MediaFolder = {
       id: randomUUID(),
-      kind,
       path: resolvedPath,
       label,
       createdAt: Date.now(),
@@ -146,31 +199,37 @@ export class MediaStore {
       .prepare(
         "INSERT INTO media_folder (id, kind, path, label, created_at) VALUES (?, ?, ?, ?, ?)"
       )
-      .run(folder.id, folder.kind, folder.path, folder.label, folder.createdAt)
+      .run(
+        folder.id,
+        UNIFIED_FOLDER_KIND,
+        folder.path,
+        folder.label,
+        folder.createdAt
+      )
     return folder
   }
 
-  deleteFolder(kind: MediaKind, folderId: string): boolean {
+  deleteFolder(folderId: string): boolean {
     const result = this.settingsDb
       .prepare("DELETE FROM media_folder WHERE kind = ? AND id = ?")
-      .run(kind, folderId)
+      .run(UNIFIED_FOLDER_KIND, folderId)
     if (Number(result.changes) === 0) return false
     this.cacheDb
-      .prepare("DELETE FROM media_item WHERE kind = ? AND folder_id = ?")
-      .run(kind, folderId)
+      .prepare("DELETE FROM media_item WHERE folder_id = ?")
+      .run(folderId)
     return true
   }
 
-  listItems(kind: MediaKind): {
+  listItems(): {
     items: MediaItem[]
     lastScannedAt: number | null
   } {
     const rows = this.cacheDb
       .prepare(
         `SELECT id, kind, folder_id, path, name, ext, size, mtime_ms, width, height, duration_sec, scanned_at
-         FROM media_item WHERE kind = ? ORDER BY mtime_ms DESC, name ASC`
+         FROM media_item ORDER BY mtime_ms DESC, name ASC`
       )
-      .all(kind) as ItemRow[]
+      .all() as ItemRow[]
     const lastScannedAt = rows.reduce<number | null>(
       (max, row) =>
         max === null || row.scanned_at > max ? row.scanned_at : max,
@@ -179,36 +238,32 @@ export class MediaStore {
     return { items: rows.map(toItem), lastScannedAt }
   }
 
-  getItemById(kind: MediaKind, itemId: string): MediaItem | null {
+  getItemById(itemId: string): MediaItem | null {
     const row = this.cacheDb
       .prepare(
         `SELECT id, kind, folder_id, path, name, ext, size, mtime_ms, width, height, duration_sec, scanned_at
-         FROM media_item WHERE kind = ? AND id = ?`
+         FROM media_item WHERE id = ?`
       )
-      .get(kind, itemId) as ItemRow | undefined
+      .get(itemId) as ItemRow | undefined
     return row ? toItem(row) : null
   }
 
-  getItemsByIds(kind: MediaKind, ids: readonly string[]): MediaItem[] {
+  getItemsByIds(ids: readonly string[]): MediaItem[] {
     if (ids.length === 0) return []
     const placeholders = ids.map(() => "?").join(", ")
     const rows = this.cacheDb
       .prepare(
         `SELECT id, kind, folder_id, path, name, ext, size, mtime_ms, width, height, duration_sec, scanned_at
-         FROM media_item WHERE kind = ? AND id IN (${placeholders})`
+         FROM media_item WHERE id IN (${placeholders})`
       )
-      .all(kind, ...ids) as ItemRow[]
+      .all(...ids) as ItemRow[]
     return rows.map(toItem)
   }
 
-  replaceItemsForKind(
-    kind: MediaKind,
-    items: readonly MediaItem[],
-    scannedAt: number
-  ): void {
+  replaceAllItems(items: readonly MediaItem[], scannedAt: number): void {
     this.cacheDb.exec("BEGIN")
     try {
-      this.cacheDb.prepare("DELETE FROM media_item WHERE kind = ?").run(kind)
+      this.cacheDb.prepare("DELETE FROM media_item").run()
       const stmt = this.cacheDb.prepare(
         `INSERT INTO media_item (
           id, kind, folder_id, path, name, ext, size, mtime_ms, width, height, duration_sec, scanned_at
@@ -260,14 +315,12 @@ export class MediaStore {
       )
   }
 
-  deleteItemsByIds(kind: MediaKind, ids: readonly string[]): void {
+  deleteItemsByIds(ids: readonly string[]): void {
     if (ids.length === 0) return
     const placeholders = ids.map(() => "?").join(", ")
     this.cacheDb
-      .prepare(
-        `DELETE FROM media_item WHERE kind = ? AND id IN (${placeholders})`
-      )
-      .run(kind, ...ids)
+      .prepare(`DELETE FROM media_item WHERE id IN (${placeholders})`)
+      .run(...ids)
   }
 }
 

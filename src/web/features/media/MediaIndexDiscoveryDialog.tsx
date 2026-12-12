@@ -1,7 +1,6 @@
 import type { MediaDiscoverDir } from "@shared/api-contract"
 import { addMediaFolder, scanMediaLibrary } from "@shared/client-api"
 import { describeError, formatBytes, formatTimestamp } from "@shared/format"
-import type { MediaKind } from "@shared/media"
 import { useQueryClient } from "@tanstack/react-query"
 import { ActionButton } from "@web/components/custom/ActionButton"
 import { Alert, AlertDescription, AlertTitle } from "@web/components/ui/alert"
@@ -39,24 +38,16 @@ import { toast } from "sonner"
 import { mediaKeys, useDiscoverMediaFoldersQuery } from "./queries"
 
 type MediaIndexDiscoveryDialogProps = {
-  kind: MediaKind
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-const KIND_LABELS: Record<MediaKind, string> = {
-  photos: "图片",
-  videos: "视频",
-  music: "音频",
-}
-
 export const MediaIndexDiscoveryDialog = ({
-  kind,
   open,
   onOpenChange,
 }: MediaIndexDiscoveryDialogProps) => {
   const queryClient = useQueryClient()
-  const query = useDiscoverMediaFoldersQuery(kind, open)
+  const query = useDiscoverMediaFoldersQuery(open)
   const [filterText, setFilterText] = useState("")
   const [selectedPaths, setSelectedPaths] = useState<string[]>([])
   const [toggledExpanded, setToggledExpanded] = useState<
@@ -121,11 +112,11 @@ export const MediaIndexDiscoveryDialog = ({
     let added = 0
     try {
       for (const targetPath of targets) {
-        await addMediaFolder(kind, { path: targetPath })
+        await addMediaFolder({ path: targetPath })
         added += 1
       }
       if (scanAfterAdd && added > 0) {
-        const result = await scanMediaLibrary(kind)
+        const result = await scanMediaLibrary()
         toast.success(
           `已添加 ${added} 个目录并完成扫描（共 ${result.scannedCount} 项）`
         )
@@ -133,12 +124,12 @@ export const MediaIndexDiscoveryDialog = ({
         toast.success(`已添加 ${added} 个媒体目录`)
       }
       setSelectedPaths([])
-      void queryClient.invalidateQueries({ queryKey: mediaKeys.kind(kind) })
+      void queryClient.invalidateQueries({ queryKey: mediaKeys.all })
       onOpenChange(false)
     } catch (error) {
       toast.error(describeError(error))
       if (added > 0) {
-        void queryClient.invalidateQueries({ queryKey: mediaKeys.kind(kind) })
+        void queryClient.invalidateQueries({ queryKey: mediaKeys.all })
       }
     } finally {
       setSubmitting(false)
@@ -246,10 +237,9 @@ export const MediaIndexDiscoveryDialog = ({
     >
       <DialogContent className="flex! max-h-[85vh] flex-col overflow-hidden sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>从全盘索引发现{KIND_LABELS[kind]}目录</DialogTitle>
+          <DialogTitle>从全盘索引发现媒体目录</DialogTitle>
           <DialogDescription>
-            直接从统一文件索引（fs-index）中筛选包含{KIND_LABELS[kind]}
-            文件的目录，勾选需要纳入媒体库的目录，不会自动加入全部文件。
+            直接从统一文件索引（fs-index）中筛选包含图片、视频或音乐文件的目录，勾选需要纳入媒体库的目录，不会自动加入全部文件。
           </DialogDescription>
         </DialogHeader>
 
@@ -277,8 +267,8 @@ export const MediaIndexDiscoveryDialog = ({
         {query.data ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>
-              共发现 {query.data.totalFiles.toLocaleString()} 个
-              {KIND_LABELS[kind]}文件，分布在 {query.data.totalDirs} 个目录
+              共发现 {query.data.totalFiles.toLocaleString()} 个媒体文件，分布在{" "}
+              {query.data.totalDirs} 个目录
               {query.data.truncated ? "（已达单次展示上限）" : ""}
             </span>
             {query.data.indexedAt ? (
@@ -288,40 +278,41 @@ export const MediaIndexDiscoveryDialog = ({
         ) : null}
 
         {query.isFetching && !query.isLoading ? (
-          <div className="space-y-1.5 rounded-md border bg-muted/30 px-3 py-2 text-xs">
-            <div className="flex items-center justify-between gap-2">
+          <div className="space-y-1.5 rounded-md border bg-muted/30 p-2.5">
+            <div className="flex items-center justify-between text-xs">
               <span className="font-medium">
                 {query.progress?.stage === "aggregating"
-                  ? "正在聚合目录树…"
-                  : "正在扫描全盘文件索引…"}
+                  ? "正在汇总目录树…"
+                  : "正在重新扫描全盘文件索引…"}
               </span>
               <span className="font-mono text-muted-foreground tabular-nums">
-                {query.progress && query.progress.totalNodes > 0
-                  ? `${query.progress.scannedNodes.toLocaleString()} / ${query.progress.totalNodes.toLocaleString()} 节点（${query.progress.percent}%）· 已发现 ${query.progress.matchedFiles.toLocaleString()} 项`
-                  : "正在连接索引服务…"}
+                {query.progress?.percent ?? 0}%
               </span>
             </div>
-            <Progress value={query.progress?.percent ?? 0} className="h-1.5" />
+            <Progress value={query.progress?.percent ?? 0} className="h-2" />
           </div>
         ) : null}
 
-        <div className="min-h-0 flex-1 overflow-y-auto rounded-md border p-1.5">
+        <div className="min-h-60 flex-1 overflow-y-auto rounded-md border p-2">
           {query.isLoading ? (
-            <div className="flex h-44 flex-col justify-center gap-3 px-6">
-              <div className="flex items-center justify-between gap-2 text-sm">
+            <div className="flex h-full min-h-52 flex-col items-center justify-center gap-3 px-6">
+              <div className="flex w-full max-w-md items-center justify-between text-xs">
                 <span className="font-medium">
                   {query.progress?.stage === "aggregating"
-                    ? "正在聚合目录树…"
+                    ? "正在汇总目录树…"
                     : "正在扫描全盘文件索引…"}
                 </span>
-                <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                  {query.progress ? `${query.progress.percent}%` : "准备中"}
+                <span className="font-mono text-muted-foreground tabular-nums">
+                  {query.progress?.percent ?? 0}%
                 </span>
               </div>
-              <Progress value={query.progress?.percent ?? 0} className="h-2" />
+              <Progress
+                value={query.progress?.percent ?? 0}
+                className="h-2 w-full max-w-md"
+              />
               <p className="font-mono text-xs text-muted-foreground tabular-nums">
                 {query.progress && query.progress.totalNodes > 0
-                  ? `已扫描 ${query.progress.scannedNodes.toLocaleString()} / ${query.progress.totalNodes.toLocaleString()} 个索引节点 · 已发现 ${query.progress.matchedFiles.toLocaleString()} 个${KIND_LABELS[kind]}文件`
+                  ? `已扫描 ${query.progress.scannedNodes.toLocaleString()} / ${query.progress.totalNodes.toLocaleString()} 个索引节点 · 已发现 ${query.progress.matchedFiles.toLocaleString()} 个媒体文件`
                   : "正在读取索引元数据，请稍候…"}
               </p>
             </div>
@@ -337,9 +328,9 @@ export const MediaIndexDiscoveryDialog = ({
                 <EmptyMedia variant="icon">
                   <FolderSearch />
                 </EmptyMedia>
-                <EmptyTitle>索引中未找到{KIND_LABELS[kind]}文件</EmptyTitle>
+                <EmptyTitle>索引中未找到媒体文件</EmptyTitle>
                 <EmptyDescription>
-                  请确认全盘索引已重建，或该类型的媒体文件不在索引排除路径内。
+                  请确认全盘索引已重建，或媒体文件不在索引排除路径内。
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>

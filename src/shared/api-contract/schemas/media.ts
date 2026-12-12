@@ -3,18 +3,12 @@ import { z } from "zod"
 
 export const MediaKindSchema = z.enum(MEDIA_KINDS)
 
-export const MediaKindPathParamsSchema = z.object({
-  kind: MediaKindSchema,
-})
-
 export const MediaFolderPathParamsSchema = z.object({
-  kind: MediaKindSchema,
   folderId: z.string().trim().min(1),
 })
 
 export const MediaFolderSchema = z.object({
   id: z.string(),
-  kind: MediaKindSchema,
   path: z.string(),
   label: z.string(),
   createdAt: z.number(),
@@ -35,7 +29,6 @@ export const MediaItemSchema = z.object({
 })
 
 export const MediaLibraryResponseSchema = z.object({
-  kind: MediaKindSchema,
   folders: z.array(MediaFolderSchema),
   items: z.array(MediaItemSchema),
   lastScannedAt: z.number().nullable(),
@@ -46,10 +39,16 @@ export const AddMediaFolderBodySchema = z.object({
   label: z.string().trim().max(64).optional(),
 })
 
+export const MediaScanCountsSchema = z.object({
+  photos: z.number().int(),
+  videos: z.number().int(),
+  music: z.number().int(),
+})
+
 export const MediaScanResponseSchema = z.object({
-  kind: MediaKindSchema,
   scannedCount: z.number().int(),
   folderCount: z.number().int(),
+  counts: MediaScanCountsSchema,
   scannedAt: z.number(),
   items: z.array(MediaItemSchema),
 })
@@ -81,7 +80,6 @@ export const MediaDiscoverDirSchema = z.object({
 })
 
 export const MediaDiscoverResponseSchema = z.object({
-  kind: MediaKindSchema,
   rootPath: z.string(),
   totalFiles: z.number().int(),
   totalDirs: z.number().int(),

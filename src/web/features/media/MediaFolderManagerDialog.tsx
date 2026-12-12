@@ -1,6 +1,5 @@
 import type { MediaFolder } from "@shared/api-contract"
 import { formatTimestamp } from "@shared/format"
-import type { MediaKind } from "@shared/media"
 import { ActionButton } from "@web/components/custom/ActionButton"
 import { Button } from "@web/components/ui/button"
 import {
@@ -21,8 +20,6 @@ import { FolderPlus, RefreshCw, Trash2 } from "lucide-react"
 import { type FormEvent, useState } from "react"
 
 type MediaFolderManagerDialogProps = {
-  kind: MediaKind
-  kindLabel: string
   open: boolean
   onOpenChange: (open: boolean) => void
   folders: MediaFolder[]
@@ -31,8 +28,6 @@ type MediaFolderManagerDialogProps = {
 }
 
 export const MediaFolderManagerDialog = ({
-  kind,
-  kindLabel,
   open,
   onOpenChange,
   folders,
@@ -41,9 +36,9 @@ export const MediaFolderManagerDialog = ({
 }: MediaFolderManagerDialogProps) => {
   const [pathInput, setPathInput] = useState("")
   const [labelInput, setLabelInput] = useState("")
-  const addMutation = useAddMediaFolder(kind)
-  const deleteMutation = useDeleteMediaFolder(kind)
-  const scanMutation = useScanMediaLibrary(kind)
+  const addMutation = useAddMediaFolder()
+  const deleteMutation = useDeleteMediaFolder()
+  const scanMutation = useScanMediaLibrary()
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -67,10 +62,9 @@ export const MediaFolderManagerDialog = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>管理{kindLabel}目录</DialogTitle>
+          <DialogTitle>管理媒体库目录</DialogTitle>
           <DialogDescription>
-            指定本机要扫描和展示的{kindLabel}
-            文件夹。移除目录只取消索引，不会删除磁盘文件。
+            统一配置本机媒体文件夹，扫描时会自动识别其中的图片、视频和音乐。移除目录只取消索引，不会删除磁盘文件。
           </DialogDescription>
         </DialogHeader>
 
@@ -136,8 +130,7 @@ export const MediaFolderManagerDialog = ({
 
           {folders.length === 0 ? (
             <p className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">
-              还没有添加任何{kindLabel}
-              目录。添加后点击“扫描”即可生成列表与缩略图。
+              还没有添加任何媒体目录。添加后点击“扫描”即可自动索引图片、视频与音乐。
             </p>
           ) : (
             <ul className="max-h-60 space-y-2 overflow-y-auto">
@@ -147,8 +140,8 @@ export const MediaFolderManagerDialog = ({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2.5 text-sm"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium truncate">{folder.label}</div>
-                    <div className="text-xs text-muted-foreground break-all">
+                    <div className="truncate font-medium">{folder.label}</div>
+                    <div className="break-all text-xs text-muted-foreground">
                       {folder.path}
                     </div>
                     <div className="mt-0.5 text-[11px] text-muted-foreground">

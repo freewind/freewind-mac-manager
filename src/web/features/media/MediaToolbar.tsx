@@ -1,10 +1,9 @@
 import type { MediaFolder, MediaItem } from "@shared/api-contract"
 import { mediaBatchDownloadUrl, mediaStreamUrl } from "@shared/client-api"
 import {
+  ALL_MEDIA_EXTENSIONS,
   clampGridColumns,
-  MEDIA_EXTENSIONS,
   MEDIA_GRID_LIMITS,
-  type MediaKind,
 } from "@shared/media"
 import { ActionButton } from "@web/components/custom/ActionButton"
 import { Button } from "@web/components/ui/button"
@@ -34,7 +33,6 @@ import { Badge } from "@/registry-reui/bases/base/reui/badge"
 import { MediaIndexDiscoveryDialog } from "./MediaIndexDiscoveryDialog"
 
 type MediaToolbarProps = {
-  kind: MediaKind
   folders: MediaFolder[]
   folderId: string
   onFolderIdChange: (next: string) => void
@@ -57,9 +55,9 @@ type MediaToolbarProps = {
 }
 
 const ALL_FOLDERS_VALUE = "__all__"
+const ACCEPT_EXTENSIONS = ALL_MEDIA_EXTENSIONS.map((ext) => `.${ext}`).join(",")
 
 export const MediaToolbar = ({
-  kind,
   folders,
   folderId,
   onFolderIdChange,
@@ -82,28 +80,21 @@ export const MediaToolbar = ({
 }: MediaToolbarProps) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [discoverOpen, setDiscoverOpen] = useState(false)
-  const limits = MEDIA_GRID_LIMITS[kind]
   const uploadTargetFolderId = folderId || folders[0]?.id || ""
   const activeFolderLabel = folderId
     ? (folders.find((f) => f.id === folderId)?.label ?? "指定目录")
     : "全部目录"
-  const acceptExtensions = MEDIA_EXTENSIONS[kind]
-    .map((ext) => `.${ext}`)
-    .join(",")
 
   const handleDownloadSelected = () => {
     if (selectedItems.length === 0) return
     const url =
       selectedItems.length === 1
-        ? mediaStreamUrl(kind, selectedItems[0].id, true)
-        : mediaBatchDownloadUrl(
-            kind,
-            selectedItems.map((item) => item.id)
-          )
+        ? mediaStreamUrl(selectedItems[0].id, true)
+        : mediaBatchDownloadUrl(selectedItems.map((item) => item.id))
     const link = document.createElement("a")
     link.href = url
     link.download =
-      selectedItems.length === 1 ? selectedItems[0].name : `${kind}-batch.zip`
+      selectedItems.length === 1 ? selectedItems[0].name : "media-batch.zip"
     document.body.appendChild(link)
     link.click()
     link.remove()
@@ -119,7 +110,7 @@ export const MediaToolbar = ({
             onChange={(e) => onSearchQueryChange(e.target.value)}
             placeholder="搜索文件名或路径…"
             aria-label="搜索媒体文件"
-            className="pl-8 pr-7"
+            className="pr-7 pl-8"
           />
           {searchQuery ? (
             <Button
@@ -163,10 +154,8 @@ export const MediaToolbar = ({
               variant="ghost"
               size="icon-xs"
               aria-label="减少每行数量"
-              disabled={columns <= limits.minCols}
-              onClick={() =>
-                onColumnsChange(clampGridColumns(kind, columns - 1))
-              }
+              disabled={columns <= MEDIA_GRID_LIMITS.minCols}
+              onClick={() => onColumnsChange(clampGridColumns(columns - 1))}
             >
               <Minus className="size-3" />
             </Button>
@@ -178,10 +167,8 @@ export const MediaToolbar = ({
               variant="ghost"
               size="icon-xs"
               aria-label="增加每行数量"
-              disabled={columns >= limits.maxCols}
-              onClick={() =>
-                onColumnsChange(clampGridColumns(kind, columns + 1))
-              }
+              disabled={columns >= MEDIA_GRID_LIMITS.maxCols}
+              onClick={() => onColumnsChange(clampGridColumns(columns + 1))}
             >
               <Plus className="size-3" />
             </Button>
@@ -236,7 +223,7 @@ export const MediaToolbar = ({
             ref={fileInputRef}
             type="file"
             multiple
-            accept={acceptExtensions}
+            accept={ACCEPT_EXTENSIONS}
             className="hidden"
             onChange={(e) => {
               const files = Array.from(e.target.files ?? [])
@@ -311,7 +298,6 @@ export const MediaToolbar = ({
         </div>
       ) : null}
       <MediaIndexDiscoveryDialog
-        kind={kind}
         open={discoverOpen}
         onOpenChange={setDiscoverOpen}
       />

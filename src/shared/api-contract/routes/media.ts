@@ -13,7 +13,6 @@ import {
   MediaDiscoverResponseSchema,
   MediaFolderPathParamsSchema,
   MediaFolderSchema,
-  MediaKindPathParamsSchema,
   MediaLibraryResponseSchema,
   MediaScanResponseSchema,
 } from "../schemas/media"
@@ -22,7 +21,6 @@ export const mediaRoutes = {
   getMediaLibrary: createRoute({
     method: "get",
     path: toOpenApiPath(ApiPath.mediaLibrary),
-    request: { params: MediaKindPathParamsSchema },
     responses: {
       200: jsonContent(MediaLibraryResponseSchema, "媒体库内容"),
       ...publicErrorResponses,
@@ -32,7 +30,6 @@ export const mediaRoutes = {
     method: "post",
     path: toOpenApiPath(ApiPath.mediaFolders),
     request: {
-      params: MediaKindPathParamsSchema,
       body: jsonBody(AddMediaFolderBodySchema),
     },
     responses: {
@@ -52,7 +49,6 @@ export const mediaRoutes = {
   scanMediaLibrary: createRoute({
     method: "post",
     path: toOpenApiPath(ApiPath.mediaScan),
-    request: { params: MediaKindPathParamsSchema },
     responses: {
       200: jsonContent(MediaScanResponseSchema, "媒体库扫描结果"),
       ...publicErrorResponses,
@@ -61,7 +57,6 @@ export const mediaRoutes = {
   discoverMediaFolders: createRoute({
     method: "get",
     path: toOpenApiPath(ApiPath.mediaDiscover),
-    request: { params: MediaKindPathParamsSchema },
     responses: {
       200: jsonContent(
         MediaDiscoverResponseSchema,
@@ -74,7 +69,6 @@ export const mediaRoutes = {
     method: "post",
     path: toOpenApiPath(ApiPath.mediaDeleteItems),
     request: {
-      params: MediaKindPathParamsSchema,
       body: jsonBody(DeleteMediaItemsBodySchema),
     },
     responses: {
