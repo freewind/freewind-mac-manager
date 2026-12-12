@@ -46,6 +46,7 @@ import {
   Images,
   ListOrdered,
   Maximize2,
+  Minimize2,
   Music,
   Pause,
   Play,
@@ -184,8 +185,9 @@ export const MediaLibraryPanel = ({
   const [videoVolume, setVideoVolume] = useState(0.85)
   const [dragVideoTime, setDragVideoTime] = useState<number | null>(null)
   const [videoDialogSize, setVideoDialogSize] = useState<
-    "compact" | "default" | "expanded" | "maximized"
+    "compact" | "default" | "expanded"
   >("default")
+  const [videoDialogMaximized, setVideoDialogMaximized] = useState(false)
   const [customVideoSize, setCustomVideoSize] =
     useState<CustomDialogSize | null>(readStoredVideoDialogSize)
   const videoDialogRef = useRef<HTMLDivElement | null>(null)
@@ -1063,28 +1065,28 @@ export const MediaLibraryPanel = ({
         <DialogContent
           ref={videoDialogRef}
           className={
-            videoDialogSize === "maximized" && customVideoSize === null
+            videoDialogMaximized
               ? "flex flex-col overflow-hidden rounded-none p-3 sm:p-4"
               : "flex flex-col overflow-hidden p-3 sm:p-4"
           }
           style={
-            customVideoSize
+            videoDialogMaximized
               ? {
-                  width: `${customVideoSize.width}px`,
-                  maxWidth: "calc(100vw - 1rem)",
-                  ...(customVideoSize.height !== undefined
-                    ? {
-                        height: `${customVideoSize.height}px`,
-                        maxHeight: "calc(100vh - 1rem)",
-                      }
-                    : {}),
+                  width: "100vw",
+                  maxWidth: "100vw",
+                  height: "100dvh",
+                  maxHeight: "100dvh",
                 }
-              : videoDialogSize === "maximized"
+              : customVideoSize
                 ? {
-                    width: "100vw",
-                    maxWidth: "100vw",
-                    height: "100dvh",
-                    maxHeight: "100dvh",
+                    width: `${customVideoSize.width}px`,
+                    maxWidth: "calc(100vw - 1rem)",
+                    ...(customVideoSize.height !== undefined
+                      ? {
+                          height: `${customVideoSize.height}px`,
+                          maxHeight: "calc(100vh - 1rem)",
+                        }
+                      : {}),
                   }
                 : videoDialogSize === "expanded"
                   ? { width: "96vw", maxWidth: "96vw" }
@@ -1112,9 +1114,12 @@ export const MediaLibraryPanel = ({
                     size="sm"
                     aria-label="缩小弹窗"
                     disabled={
-                      videoDialogSize === "compact" && customVideoSize === null
+                      !videoDialogMaximized &&
+                      videoDialogSize === "compact" &&
+                      customVideoSize === null
                     }
                     onClick={() => {
+                      setVideoDialogMaximized(false)
                       setCustomVideoSize(null)
                       writeStoredVideoDialogSize(null)
                       setVideoDialogSize("compact")
@@ -1129,9 +1134,12 @@ export const MediaLibraryPanel = ({
                     size="sm"
                     aria-label="还原弹窗"
                     disabled={
-                      videoDialogSize === "default" && customVideoSize === null
+                      !videoDialogMaximized &&
+                      videoDialogSize === "default" &&
+                      customVideoSize === null
                     }
                     onClick={() => {
+                      setVideoDialogMaximized(false)
                       setCustomVideoSize(null)
                       writeStoredVideoDialogSize(null)
                       setVideoDialogSize("default")
@@ -1146,9 +1154,12 @@ export const MediaLibraryPanel = ({
                     size="sm"
                     aria-label="放大弹窗"
                     disabled={
-                      videoDialogSize === "expanded" && customVideoSize === null
+                      !videoDialogMaximized &&
+                      videoDialogSize === "expanded" &&
+                      customVideoSize === null
                     }
                     onClick={() => {
+                      setVideoDialogMaximized(false)
                       setCustomVideoSize(null)
                       writeStoredVideoDialogSize(null)
                       setVideoDialogSize("expanded")
@@ -1161,19 +1172,22 @@ export const MediaLibraryPanel = ({
                     type="button"
                     variant="outline"
                     size="sm"
-                    aria-label="最大化弹窗"
-                    disabled={
-                      videoDialogSize === "maximized" &&
-                      customVideoSize === null
+                    aria-label={
+                      videoDialogMaximized ? "退出最大化" : "最大化弹窗"
                     }
-                    onClick={() => {
-                      setCustomVideoSize(null)
-                      writeStoredVideoDialogSize(null)
-                      setVideoDialogSize("maximized")
-                    }}
+                    onClick={() => setVideoDialogMaximized((prev) => !prev)}
                   >
-                    <Maximize2 className="size-4" />
-                    最大化
+                    {videoDialogMaximized ? (
+                      <>
+                        <Minimize2 className="size-4" />
+                        退出最大化
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="size-4" />
+                        最大化
+                      </>
+                    )}
                   </Button>
                   {videoItems.length > 1 ? (
                     <>
@@ -1251,9 +1265,8 @@ export const MediaLibraryPanel = ({
                   }}
                   onEnded={() => setVideoPlaying(false)}
                   className={
-                    customVideoSize?.height !== undefined ||
-                    (videoDialogSize === "maximized" &&
-                      customVideoSize === null)
+                    videoDialogMaximized ||
+                    customVideoSize?.height !== undefined
                       ? "min-h-0 w-full flex-1 cursor-pointer rounded-t-md object-contain"
                       : videoDialogSize === "expanded"
                         ? "max-h-[76vh] w-full cursor-pointer rounded-t-md object-contain"

@@ -483,10 +483,11 @@ describe("media feature pages", () => {
       screen.getByRole("button", { name: "放大弹窗" }).hasAttribute("disabled")
     ).toBe(true)
     fireEvent.click(screen.getByRole("button", { name: "最大化弹窗" }))
+    expect(screen.getByRole("button", { name: "退出最大化" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "退出最大化" }))
+    expect(screen.getByRole("button", { name: "最大化弹窗" })).toBeTruthy()
     expect(
-      screen
-        .getByRole("button", { name: "最大化弹窗" })
-        .hasAttribute("disabled")
+      screen.getByRole("button", { name: "放大弹窗" }).hasAttribute("disabled")
     ).toBe(true)
     fireEvent.click(screen.getByRole("button", { name: "缩小弹窗" }))
     expect(
