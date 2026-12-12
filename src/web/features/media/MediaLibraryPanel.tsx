@@ -778,7 +778,7 @@ export const MediaLibraryPanel = ({
                     audioRef.current.currentTime = next
                   }
                 }}
-                className="h-1.5 flex-1 cursor-pointer accent-primary"
+                className="h-1.5 min-w-0 flex-1 cursor-pointer accent-primary"
               />
               <span className="w-10 font-mono text-muted-foreground tabular-nums">
                 {formatDurationSec(effectiveDuration)}
@@ -1026,12 +1026,12 @@ export const MediaLibraryPanel = ({
                   <track kind="captions" label="无内置字幕" />
                 </video>
 
-                <div className="flex items-center gap-2 border-t border-white/10 bg-zinc-900/95 px-3 py-2 text-xs text-zinc-100">
+                <div className="flex min-w-0 items-center gap-1.5 border-t border-white/10 bg-zinc-900/95 px-2.5 py-2 text-xs text-zinc-100 sm:gap-2 sm:px-3">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    className="text-zinc-100 hover:bg-white/15 hover:text-white"
+                    className="shrink-0 text-zinc-100 hover:bg-white/15 hover:text-white"
                     aria-label={videoPlaying ? "暂停视频" : "播放视频"}
                     onClick={() => {
                       const el = videoRef.current
@@ -1093,7 +1093,7 @@ export const MediaLibraryPanel = ({
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    className="text-zinc-100 hover:bg-white/15 hover:text-white"
+                    className="shrink-0 text-zinc-100 hover:bg-white/15 hover:text-white"
                     aria-label={videoMuted ? "取消静音视频" : "静音视频"}
                     onClick={() => setVideoMuted((prev) => !prev)}
                   >
@@ -1119,14 +1119,14 @@ export const MediaLibraryPanel = ({
                         videoRef.current.volume = next
                       }
                     }}
-                    className="hidden h-1.5 w-16 cursor-pointer accent-primary sm:block"
+                    className="hidden h-1.5 w-14 shrink-0 cursor-pointer accent-primary sm:block"
                   />
 
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    className="text-zinc-100 hover:bg-white/15 hover:text-white"
+                    className="shrink-0 text-zinc-100 hover:bg-white/15 hover:text-white"
                     aria-label="全屏播放"
                     onClick={() => {
                       const target = videoBoxRef.current ?? videoRef.current
