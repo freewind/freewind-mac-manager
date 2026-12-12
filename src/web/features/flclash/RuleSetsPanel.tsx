@@ -51,6 +51,12 @@ import {
 } from "@web/components/ui/dialog"
 import { Input } from "@web/components/ui/input"
 import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -429,32 +435,31 @@ const RuleSetEditor = (props: {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="relative w-full max-w-sm">
-            <Input
+          <InputGroup className="w-full max-w-sm">
+            <InputGroupInput
               value={search}
               placeholder="搜索域名、关键词、IP 或类型"
               aria-label="搜索规则条目"
-              className={search === "" ? undefined : "pr-8"}
               onChange={(event) => {
                 setSearch(event.target.value)
                 setPage(1)
               }}
             />
             {search === "" ? null : (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="清除搜索"
-                className="absolute top-1/2 right-1 -translate-y-1/2"
-                onClick={() => {
-                  setSearch("")
-                  setPage(1)
-                }}
-              >
-                <X aria-hidden="true" />
-              </Button>
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  aria-label="清除搜索"
+                  onClick={() => {
+                    setSearch("")
+                    setPage(1)
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>
             )}
-          </div>
+          </InputGroup>
           <Button variant="outline" size="sm" onClick={addRow}>
             <Plus aria-hidden="true" />
             添加规则

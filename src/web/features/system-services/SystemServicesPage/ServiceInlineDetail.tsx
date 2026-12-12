@@ -8,7 +8,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@web/components/ui/card"
-import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import {
   Tabs,
   TabsContent,
@@ -176,26 +181,25 @@ const ServiceLogsPane = (props: {
           <p className="min-w-0 text-xs break-all text-muted-foreground">
             {`${data.path} · ${formatBytes(data.size)}${data.modified ? ` · 更新于 ${formatTimestamp(data.modified)}` : ""}${data.truncated ? " · 仅展示末尾 300 行" : ""}`}
           </p>
-          <div className="relative">
-            <Input
+          <InputGroup>
+            <InputGroupInput
               value={filter}
               placeholder="在当前日志中过滤关键词（如 error、timeout、EADDRINUSE）"
               aria-label="过滤日志关键词"
-              className={filter === "" ? undefined : "pr-8"}
               onChange={(event) => setFilter(event.target.value)}
             />
             {filter === "" ? null : (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="清除日志过滤"
-                className="absolute top-1/2 right-1 -translate-y-1/2"
-                onClick={() => setFilter("")}
-              >
-                <X aria-hidden="true" />
-              </Button>
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  aria-label="清除日志过滤"
+                  onClick={() => setFilter("")}
+                >
+                  <X aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>
             )}
-          </div>
+          </InputGroup>
           {displayedContent.trim() === "" ? (
             <p className="rounded-md border bg-background/60 p-4 text-xs text-muted-foreground">
               {keyword ? "没有匹配关键词的日志行" : "日志文件当前为空"}

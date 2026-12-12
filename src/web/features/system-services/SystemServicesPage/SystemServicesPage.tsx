@@ -20,7 +20,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@web/components/ui/dropdown-menu"
-import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import {
   Select,
   SelectContent,
@@ -366,26 +371,25 @@ export const SystemServicesPage = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1 sm:max-w-sm">
-            <Input
+          <InputGroup className="min-w-[200px] flex-1 sm:max-w-sm">
+            <InputGroupInput
               value={model.keyword}
               placeholder="搜索服务名、命令、端口或路径…"
               aria-label="搜索系统服务"
-              className={model.keyword === "" ? undefined : "pr-8"}
               onChange={(event) => model.setKeyword(event.target.value)}
             />
             {model.keyword === "" ? null : (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="清除搜索"
-                className="absolute top-1/2 right-1 -translate-y-1/2"
-                onClick={() => model.setKeyword("")}
-              >
-                <X aria-hidden="true" />
-              </Button>
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  aria-label="清除搜索"
+                  onClick={() => model.setKeyword("")}
+                >
+                  <X aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>
             )}
-          </div>
+          </InputGroup>
 
           <Select
             value={model.sortBy}

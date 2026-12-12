@@ -34,7 +34,11 @@ import {
   DropdownMenuTrigger,
 } from "@web/components/ui/dropdown-menu"
 import { Field, FieldContent, FieldLabel } from "@web/components/ui/field"
-import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import { Separator } from "@web/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@web/components/ui/toggle-group"
 import {
@@ -253,15 +257,16 @@ export const FrpPage = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full md:w-80">
-            <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
+          <InputGroup className="w-full md:w-80">
+            <InputGroupAddon>
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
               value={model.search}
               onChange={(event) => model.setSearch(event.target.value)}
               placeholder="搜索隧道名、本地或远程端口"
-              className="pl-7"
             />
-          </div>
+          </InputGroup>
           {isDesktop ? (
             <ToggleGroup
               value={[model.typeFilter]}

@@ -12,7 +12,11 @@ import {
 } from "@web/components/ui/alert-dialog"
 import { Button } from "@web/components/ui/button"
 import { Checkbox } from "@web/components/ui/checkbox"
-import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import { PORT_VIEWS, REFRESH_INTERVAL_SECONDS } from "@web/features/ports/store"
 import { usePorts } from "@web/features/ports/usePorts"
 import { useDialogSubmit } from "@web/hooks/use-dialog-submit"
@@ -65,15 +69,16 @@ export const PortsPage = () => {
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {isDesktop ? null : <PortViewSelect model={model} />}
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
+            <InputGroup className="h-7 w-full md:w-64">
+              <InputGroupAddon>
+                <Search aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
                 value={model.search}
                 onChange={(event) => model.setSearch(event.target.value)}
                 placeholder="搜索端口 / 进程 / 命令 / 项目"
-                className="h-7 w-full pl-7 md:w-64"
               />
-            </div>
+            </InputGroup>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Checkbox
                 aria-label="自动刷新"

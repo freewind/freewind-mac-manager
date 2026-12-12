@@ -7,7 +7,12 @@ import {
 } from "@shared/media"
 import { ActionButton } from "@web/components/custom/ActionButton"
 import { Button } from "@web/components/ui/button"
-import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import {
   Select,
   SelectContent,
@@ -103,28 +108,28 @@ export const MediaToolbar = ({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-44 flex-1 sm:max-w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
+        <InputGroup className="min-w-44 flex-1 sm:max-w-72">
+          <InputGroupAddon>
+            <Search aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
             value={searchQuery}
             onChange={(e) => onSearchQueryChange(e.target.value)}
             placeholder="搜索文件名或路径…"
             aria-label="搜索媒体文件"
-            className="pr-7 pl-8"
           />
           {searchQuery ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label="清空搜索"
-              className="absolute top-1/2 right-1.5 -translate-y-1/2"
-              onClick={() => onSearchQueryChange("")}
-            >
-              <X className="size-3.5" />
-            </Button>
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                aria-label="清空搜索"
+                onClick={() => onSearchQueryChange("")}
+              >
+                <X aria-hidden="true" />
+              </InputGroupButton>
+            </InputGroupAddon>
           ) : null}
-        </div>
+        </InputGroup>
 
         <Select
           value={folderId || ALL_FOLDERS_VALUE}

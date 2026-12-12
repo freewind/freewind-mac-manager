@@ -13,7 +13,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@web/components/ui/empty"
-import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import { Label } from "@web/components/ui/label"
 import { Skeleton } from "@web/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@web/components/ui/toggle-group"
@@ -259,19 +263,17 @@ export const CertificatesPage = () => {
 
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
+            <InputGroup className="flex-1">
+              <InputGroupAddon>
+                <Search aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder="搜索名称、SAN 域名/IP、颁发者或 SHA-256 指纹…"
-                className="pl-8"
                 aria-label="搜索证书"
               />
-            </div>
+            </InputGroup>
 
             <div className="flex items-center gap-2">
               <Checkbox

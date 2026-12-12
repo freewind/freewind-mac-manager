@@ -26,6 +26,11 @@ import {
   DropdownMenuTrigger,
 } from "@web/components/ui/dropdown-menu"
 import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import { Label } from "@web/components/ui/label"
 import {
   Sheet,
@@ -201,15 +206,16 @@ export const DiskGrowthPage = () => {
             <ToggleGroupItem value="size">看大小</ToggleGroupItem>
             <ToggleGroupItem value="icicle">分布图</ToggleGroupItem>
           </ToggleGroup>
-          <div className="relative ml-auto w-full md:w-64">
-            <Search className="absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
+          <InputGroup className="ml-auto w-full md:w-64">
+            <InputGroupAddon>
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
               placeholder="搜索全库路径"
-              className="pl-7"
             />
-          </div>
+          </InputGroup>
           {/* 手机上快照与区间选择收进抽屉，空间留给结果。 */}
           {isDesktop ? null : (
             <Sheet open={snapshotPanelOpen} onOpenChange={setSnapshotPanelOpen}>

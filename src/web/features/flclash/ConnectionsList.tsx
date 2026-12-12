@@ -23,7 +23,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@web/components/ui/collapsible"
-import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import { useDialogSubmit } from "@web/hooks/use-dialog-submit"
 import { Trash2, X } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -123,26 +128,25 @@ export const ConnectionsList = ({
         </Button>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="relative max-w-sm">
-          <Input
+        <InputGroup className="max-w-sm">
+          <InputGroupInput
             value={search}
             placeholder="过滤目标域名、进程、规则或出口链"
             aria-label="过滤活动连接"
-            className={search === "" ? undefined : "pr-8"}
             onChange={(event) => setSearch(event.target.value)}
           />
           {search === "" ? null : (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="清除搜索"
-              className="absolute top-1/2 right-1 -translate-y-1/2"
-              onClick={() => setSearch("")}
-            >
-              <X aria-hidden="true" />
-            </Button>
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                aria-label="清除搜索"
+                onClick={() => setSearch("")}
+              >
+                <X aria-hidden="true" />
+              </InputGroupButton>
+            </InputGroupAddon>
           )}
-        </div>
+        </InputGroup>
 
         {filtered.length === 0 ? (
           <p className="text-sm text-muted-foreground">

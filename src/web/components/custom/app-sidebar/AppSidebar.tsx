@@ -6,7 +6,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@web/components/ui/collapsible"
-import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import {
   ResizableHandle,
   ResizablePanel,
@@ -428,29 +433,29 @@ export const AppSidebar = ({
       </SidebarHeader>
 
       <div className="border-b px-2.5 py-2">
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
+        <InputGroup className="h-8">
+          <InputGroupAddon>
+            <Search aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
             aria-label="搜索功能"
             placeholder="搜索功能…"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            className="h-8 pr-7 pl-8 text-xs"
+            className="text-xs"
           />
           {searchQuery ? (
-            <button
-              type="button"
-              aria-label="清空搜索"
-              onClick={() => setSearchQuery("")}
-              className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </button>
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                aria-label="清空搜索"
+                onClick={() => setSearchQuery("")}
+              >
+                <X aria-hidden="true" />
+              </InputGroupButton>
+            </InputGroupAddon>
           ) : null}
-        </div>
+        </InputGroup>
       </div>
 
       <SidebarContent className="pb-4">

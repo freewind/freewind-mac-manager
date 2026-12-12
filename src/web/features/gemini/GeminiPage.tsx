@@ -15,7 +15,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@web/components/ui/card"
-import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import {
   Tabs,
   TabsContent,
@@ -310,15 +314,16 @@ const SessionsTabPanel = ({
             setSearchQuery(searchInput)
           }}
         >
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
+          <InputGroup className="min-w-0 flex-1">
+            <InputGroupAddon>
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="搜索标题、摘要或工作区路径…"
-              className="pl-8"
             />
-          </div>
+          </InputGroup>
           <Button type="submit" size="sm" variant="secondary">
             筛选
           </Button>

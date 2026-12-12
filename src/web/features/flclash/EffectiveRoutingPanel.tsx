@@ -16,7 +16,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@web/components/ui/collapsible"
-import { Input } from "@web/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@web/components/ui/input-group"
 import {
   Table,
   TableBody,
@@ -287,32 +292,31 @@ export const EffectiveRoutingPanel = () => {
                 ))}
               </div>
 
-              <div className="relative max-w-sm">
-                <Input
+              <InputGroup className="max-w-sm">
+                <InputGroupInput
                   value={search}
                   placeholder="搜索域名、IP、规则类型或出口"
                   aria-label="搜索生效规则"
-                  className={search === "" ? undefined : "pr-8"}
                   onChange={(event) => {
                     setSearch(event.target.value)
                     setPage(1)
                   }}
                 />
                 {search === "" ? null : (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="清除搜索"
-                    className="absolute top-1/2 right-1 -translate-y-1/2"
-                    onClick={() => {
-                      setSearch("")
-                      setPage(1)
-                    }}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      size="icon-xs"
+                      aria-label="清除搜索"
+                      onClick={() => {
+                        setSearch("")
+                        setPage(1)
+                      }}
+                    >
+                      <X aria-hidden="true" />
+                    </InputGroupButton>
+                  </InputGroupAddon>
                 )}
-              </div>
+              </InputGroup>
 
               <Table>
                 <TableHeader>
