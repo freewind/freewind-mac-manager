@@ -216,10 +216,13 @@ describe("media feature pages", () => {
     })
 
     const onChangeKinds = vi.fn()
+    const onChangeShowFileName = vi.fn()
     renderWithQuery(
       <MediaPageView
         kinds={["photos", "videos", "music"]}
         onChangeKinds={onChangeKinds}
+        showFileName={false}
+        onChangeShowFileName={onChangeShowFileName}
       />
     )
 
@@ -230,6 +233,9 @@ describe("media feature pages", () => {
 
     fireEvent.click(screen.getByRole("switch", { name: "视频" }))
     expect(onChangeKinds).toHaveBeenCalledWith(["photos", "music"])
+
+    fireEvent.click(screen.getByRole("switch", { name: "显示文件名" }))
+    expect(onChangeShowFileName).toHaveBeenCalledWith(true)
   })
 
   it("大数量媒体项启用虚拟列表，只渲染可视区域附近节点", async () => {

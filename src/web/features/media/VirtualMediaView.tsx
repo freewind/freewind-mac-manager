@@ -64,6 +64,7 @@ type VirtualMediaGridProps<T> = {
   renderItem: (item: T, index: number) => ReactNode
   overscan?: number
   scrollKey?: string
+  layoutKey?: string
 }
 
 export const VirtualMediaGrid = <T,>({
@@ -75,6 +76,7 @@ export const VirtualMediaGrid = <T,>({
   renderItem,
   overscan = 3,
   scrollKey,
+  layoutKey,
 }: VirtualMediaGridProps<T>) => {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const safeColumns = Math.max(1, columns)
@@ -109,8 +111,9 @@ export const VirtualMediaGrid = <T,>({
 
   useEffect(() => {
     void safeColumns
+    void layoutKey
     virtualizer.measure()
-  }, [safeColumns, virtualizer])
+  }, [safeColumns, layoutKey, virtualizer])
 
   useEffect(() => {
     if (scrollKey !== undefined && scrollRef.current) {
