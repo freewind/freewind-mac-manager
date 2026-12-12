@@ -23,7 +23,6 @@ import {
   type MediaViewMode,
 } from "@web/features/media/MediaToolbar"
 import {
-  findVideoSamples,
   groupMediaByDirectory,
   sortMediaItems,
 } from "@web/features/media/mediaHelpers"
@@ -40,10 +39,8 @@ import {
   VirtualMediaList,
 } from "@web/features/media/VirtualMediaView"
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Download,
   FolderPlus,
   Images,
@@ -141,9 +138,6 @@ export const MediaLibraryPanel = ({
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const [previewPhotoId, setPreviewPhotoId] = useState<string | null>(null)
-  const [customPreviewPhotos, setCustomPreviewPhotos] = useState<
-    readonly MediaItem[] | null
-  >(null)
   const [zoomed, setZoomed] = useState(false)
   const [activeVideoId, setActiveVideoId] = useState<string | null>(null)
   const [videoPlaying, setVideoPlaying] = useState(true)
@@ -155,7 +149,6 @@ export const MediaLibraryPanel = ({
   const [videoDialogSize, setVideoDialogSize] = useState<
     "compact" | "default" | "expanded"
   >("default")
-  const [samplesCollapsed, setSamplesCollapsed] = useState(false)
   const [hoverProgress, setHoverProgress] = useState<{
     ratio: number
     timeSec: number
@@ -263,7 +256,7 @@ export const MediaLibraryPanel = ({
     [items, selection.selectedSet]
   )
 
-  const previewList = customPreviewPhotos ?? photoItems
+  const previewList = photoItems
   const previewPhotoIndex = useMemo(
     () =>
       previewPhotoId
@@ -283,10 +276,6 @@ export const MediaLibraryPanel = ({
   )
   const activeVideo: MediaItem | null =
     activeVideoIndex >= 0 ? (videoItems[activeVideoIndex] ?? null) : null
-  const activeVideoSamples = useMemo(
-    () => (activeVideo ? findVideoSamples(activeVideo, allItems) : []),
-    [activeVideo, allItems]
-  )
 
   const musicPlaylist = musicItems.length > 0 ? musicItems : allMusicItems
   const currentMusicIndex = useMemo(() => {
@@ -550,7 +539,6 @@ export const MediaLibraryPanel = ({
                       return
                     }
                     if (item.kind === "photos") {
-                      setCustomPreviewPhotos(null)
                       setZoomed(false)
                       setPreviewPhotoId(item.id)
                     } else if (item.kind === "videos") {
@@ -607,7 +595,6 @@ export const MediaLibraryPanel = ({
                       return
                     }
                     if (item.kind === "photos") {
-                      setCustomPreviewPhotos(null)
                       setZoomed(false)
                       setPreviewPhotoId(item.id)
                     } else if (item.kind === "videos") {
@@ -663,7 +650,6 @@ export const MediaLibraryPanel = ({
                       return
                     }
                     if (item.kind === "photos") {
-                      setCustomPreviewPhotos(null)
                       setZoomed(false)
                       setPreviewPhotoId(item.id)
                     } else if (item.kind === "videos") {
@@ -844,7 +830,6 @@ export const MediaLibraryPanel = ({
         onOpenChange={(open) => {
           if (!open) {
             setPreviewPhotoId(null)
-            setCustomPreviewPhotos(null)
             setZoomed(false)
           }
         }}
@@ -1291,61 +1276,6 @@ export const MediaLibraryPanel = ({
                   </Button>
                 </div>
               </div>
-
-              {activeVideoSamples.length > 0 ? (
-                <div className="space-y-1.5 border-t pt-2.5">
-                  <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                    <span>Sample 图片（{activeVideoSamples.length}）</span>
-                    <div className="flex items-center gap-2">
-                      {samplesCollapsed ? null : <span>点击查看大图</span>}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        aria-expanded={!samplesCollapsed}
-                        onClick={() => setSamplesCollapsed((prev) => !prev)}
-                      >
-                        {samplesCollapsed ? (
-                          <>
-                            <ChevronDown className="size-3.5" />
-                            展开
-                          </>
-                        ) : (
-                          <>
-                            <ChevronUp className="size-3.5" />
-                            收起
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                  {samplesCollapsed ? null : (
-                    <div className="grid max-h-40 grid-cols-4 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-6">
-                      {activeVideoSamples.map((sample) => (
-                        <button
-                          key={sample.id}
-                          type="button"
-                          aria-label={`预览 ${sample.name}`}
-                          onClick={() => {
-                            setCustomPreviewPhotos(activeVideoSamples)
-                            setZoomed(false)
-                            setPreviewPhotoId(sample.id)
-                          }}
-                          className="group relative aspect-video cursor-pointer overflow-hidden rounded border bg-muted/30 transition hover:ring-2 hover:ring-primary"
-                        >
-                          <img
-                            src={mediaThumbUrl(sample.id)}
-                            alt={sample.name}
-                            loading="lazy"
-                            decoding="async"
-                            className="size-full object-cover transition group-hover:scale-105"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : null}
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span className="break-all">{activeVideo.path}</span>

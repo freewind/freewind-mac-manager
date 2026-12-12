@@ -399,7 +399,7 @@ describe("media feature pages", () => {
     expect(listItems[2]).toContain("root-b.jpg")
   })
 
-  it("视频弹窗嵌入同级及 samples 目录图片，点击可看大图并前后切换", async () => {
+  it("支持图片大图左右键切换与视频播放弹窗放大/缩小/还原", async () => {
     mockClientApi.fetchMediaLibrary.mockResolvedValue({
       lastScannedAt: 2000,
       folders: [
@@ -412,25 +412,25 @@ describe("media feature pages", () => {
       ],
       items: [
         {
-          id: "v1",
-          folderId: "f1",
-          kind: "videos",
-          name: "movie.mp4",
-          path: "/tmp/media/movie.mp4",
-          ext: "mp4",
-          size: 10240,
-          mtimeMs: 5000,
-          durationSec: 120,
-          width: 1920,
-          height: 1080,
-        },
-        {
-          id: "s1",
+          id: "p1",
           folderId: "f1",
           kind: "photos",
           name: "cover.jpg",
           path: "/tmp/media/cover.jpg",
           ext: "jpg",
+          size: 1000,
+          mtimeMs: 5000,
+          durationSec: null,
+          width: 800,
+          height: 600,
+        },
+        {
+          id: "p2",
+          folderId: "f1",
+          kind: "photos",
+          name: "second.png",
+          path: "/tmp/media/second.png",
+          ext: "png",
           size: 1000,
           mtimeMs: 4000,
           durationSec: null,
@@ -438,83 +438,46 @@ describe("media feature pages", () => {
           height: 600,
         },
         {
-          id: "s2",
+          id: "v1",
           folderId: "f1",
-          kind: "photos",
-          name: "movie.mp4-1.png",
-          path: "/tmp/media/movie.mp4.samples/movie.mp4-1.png",
-          ext: "png",
-          size: 1000,
+          kind: "videos",
+          name: "movie.mp4",
+          path: "/tmp/media/movie.mp4",
+          ext: "mp4",
+          size: 10240,
           mtimeMs: 3000,
-          durationSec: null,
-          width: 800,
-          height: 600,
-        },
-        {
-          id: "s3",
-          folderId: "f1",
-          kind: "photos",
-          name: "movie.mp4-2.png",
-          path: "/tmp/media/movie.mp4.samples/movie.mp4-2.png",
-          ext: "png",
-          size: 1000,
-          mtimeMs: 2000,
-          durationSec: null,
-          width: 800,
-          height: 600,
-        },
-        {
-          id: "other-s",
-          folderId: "f1",
-          kind: "photos",
-          name: "other.mp4-1.png",
-          path: "/tmp/media/other.mp4.samples/other.mp4-1.png",
-          ext: "png",
-          size: 1000,
-          mtimeMs: 1000,
-          durationSec: null,
-          width: 800,
-          height: 600,
+          durationSec: 120,
+          width: 1920,
+          height: 1080,
         },
       ],
     })
 
-    renderWithQuery(<MediaLibraryPanel visibleKinds={["videos"]} />)
+    renderWithQuery(<MediaLibraryPanel visibleKinds={["photos", "videos"]} />)
     expect(await screen.findByText("02:00")).toBeTruthy()
-
-    fireEvent.click(screen.getByRole("button", { name: "播放 movie.mp4" }))
-    expect(await screen.findByText("Sample 图片（3）")).toBeTruthy()
-    expect(screen.queryByLabelText("预览 other.mp4-1.png")).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: "预览 cover.jpg" }))
     expect(
       await screen.findByRole("heading", { name: "cover.jpg" })
     ).toBeTruthy()
 
-    fireEvent.click(screen.getByRole("button", { name: "下一张" }))
-    expect(
-      await screen.findByRole("heading", { name: "movie.mp4-1.png" })
-    ).toBeTruthy()
-
-    fireEvent.click(screen.getByRole("button", { name: "上一张" }))
-    expect(
-      await screen.findByRole("heading", { name: "cover.jpg" })
-    ).toBeTruthy()
-
-    // 键盘左右键切换上下一张
     fireEvent.keyDown(window, { key: "ArrowRight" })
     expect(
-      await screen.findByRole("heading", { name: "movie.mp4-1.png" })
+      await screen.findByRole("heading", { name: "second.png" })
     ).toBeTruthy()
     fireEvent.keyDown(window, { key: "ArrowLeft" })
     expect(
       await screen.findByRole("heading", { name: "cover.jpg" })
     ).toBeTruthy()
 
-    // 关闭大图预览并测试视频弹窗放大/缩小/还原和 Sample 收起/展开
     const closeButtons = screen.getAllByRole("button", { name: "Close" })
     const topClose = closeButtons.at(-1)
     if (topClose) fireEvent.click(topClose)
+
+    fireEvent.click(screen.getByRole("button", { name: "播放 movie.mp4" }))
+    expect(
+      await screen.findByRole("heading", { name: "movie.mp4" })
+    ).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "放大弹窗" }))
     expect(
       screen.getByRole("button", { name: "放大弹窗" }).hasAttribute("disabled")
@@ -527,10 +490,5 @@ describe("media feature pages", () => {
     expect(
       screen.getByRole("button", { name: "还原弹窗" }).hasAttribute("disabled")
     ).toBe(true)
-
-    fireEvent.click(screen.getByRole("button", { name: "收起" }))
-    expect(screen.queryByRole("button", { name: "预览 cover.jpg" })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "展开" }))
-    expect(screen.getByRole("button", { name: "预览 cover.jpg" })).toBeTruthy()
   })
 })

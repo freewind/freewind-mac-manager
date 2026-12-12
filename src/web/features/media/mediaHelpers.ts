@@ -99,31 +99,3 @@ export const groupMediaByDirectory = (
   groups.sort((a, b) => compareNatural(a.dirPath, b.dirPath))
   return groups
 }
-
-export const findVideoSamples = (
-  video: MediaItem,
-  allItems: readonly MediaItem[]
-): MediaItem[] => {
-  const videoDir = getParentDir(video.path)
-  const videoStem = video.name.replace(/\.[^.]+$/, "")
-
-  const samples = allItems.filter((item) => {
-    if (item.kind !== "photos") return false
-    const imgDir = getParentDir(item.path)
-    if (imgDir === videoDir) return true
-
-    const imgParentDir = getParentDir(imgDir)
-    if (imgParentDir !== videoDir) return false
-
-    const imgDirName = getBaseName(imgDir)
-    if (!imgDirName.toLowerCase().endsWith("samples")) return false
-
-    return (
-      imgDirName.startsWith(video.name) ||
-      (videoStem.length > 0 && imgDirName.startsWith(videoStem))
-    )
-  })
-
-  samples.sort((a, b) => compareNatural(a.name, b.name))
-  return samples
-}
