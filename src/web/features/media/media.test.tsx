@@ -20,7 +20,10 @@ const mockClientApi = vi.hoisted(() => ({
   scanMediaLibrary: vi.fn(),
   deleteMediaItems: vi.fn(),
   uploadMediaFile: vi.fn(),
-  mediaThumbUrl: (id: string) => `/api/media/thumb/${id}`,
+  mediaThumbUrl: (id: string, t?: number) =>
+    typeof t === "number"
+      ? `/api/media/thumb/${id}?t=${t}`
+      : `/api/media/thumb/${id}`,
   mediaStreamUrl: (id: string, download = false) =>
     `/api/media/stream/${id}${download ? "?download=1" : ""}`,
   mediaBatchDownloadUrl: (ids: string[]) =>
@@ -497,5 +500,37 @@ describe("media feature pages", () => {
     expect(
       await screen.findByRole("heading", { name: "cover.jpg" })
     ).toBeTruthy()
+
+    // 键盘左右键切换上下一张
+    fireEvent.keyDown(window, { key: "ArrowRight" })
+    expect(
+      await screen.findByRole("heading", { name: "movie.mp4-1.png" })
+    ).toBeTruthy()
+    fireEvent.keyDown(window, { key: "ArrowLeft" })
+    expect(
+      await screen.findByRole("heading", { name: "cover.jpg" })
+    ).toBeTruthy()
+
+    // 关闭大图预览并测试视频弹窗放大/缩小/还原和 Sample 收起/展开
+    const closeButtons = screen.getAllByRole("button", { name: "Close" })
+    const topClose = closeButtons.at(-1)
+    if (topClose) fireEvent.click(topClose)
+    fireEvent.click(screen.getByRole("button", { name: "放大弹窗" }))
+    expect(
+      screen.getByRole("button", { name: "放大弹窗" }).hasAttribute("disabled")
+    ).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "缩小弹窗" }))
+    expect(
+      screen.getByRole("button", { name: "缩小弹窗" }).hasAttribute("disabled")
+    ).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "还原弹窗" }))
+    expect(
+      screen.getByRole("button", { name: "还原弹窗" }).hasAttribute("disabled")
+    ).toBe(true)
+
+    fireEvent.click(screen.getByRole("button", { name: "收起" }))
+    expect(screen.queryByRole("button", { name: "预览 cover.jpg" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "展开" }))
+    expect(screen.getByRole("button", { name: "预览 cover.jpg" })).toBeTruthy()
   })
 })

@@ -151,10 +151,14 @@ export const deleteMediaItems = async (
     })
   )
 
-export const mediaThumbUrl = (itemId: string): string =>
-  resolveTargetApiPath(
-    ApiPath.mediaThumb.replace(":itemId", encodeURIComponent(itemId))
+export const mediaThumbUrl = (itemId: string, timeSec?: number): string => {
+  const base = ApiPath.mediaThumb.replace(":itemId", encodeURIComponent(itemId))
+  const hasTime =
+    typeof timeSec === "number" && Number.isFinite(timeSec) && timeSec >= 0
+  return resolveTargetApiPath(
+    hasTime ? `${base}?t=${Math.round(timeSec)}` : base
   )
+}
 
 export const mediaStreamUrl = (itemId: string, download = false): string => {
   const base = ApiPath.mediaStream.replace(

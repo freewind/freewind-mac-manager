@@ -40,8 +40,10 @@ import {
   VirtualMediaList,
 } from "@web/features/media/VirtualMediaView"
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Download,
   FolderPlus,
   Images,
@@ -52,6 +54,7 @@ import {
   Play,
   RefreshCw,
   Repeat1,
+  RotateCcw,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -148,6 +151,20 @@ export const MediaLibraryPanel = ({
   const [videoDuration, setVideoDuration] = useState(0)
   const [videoMuted, setVideoMuted] = useState(false)
   const [videoVolume, setVideoVolume] = useState(0.85)
+  const [dragVideoTime, setDragVideoTime] = useState<number | null>(null)
+  const [videoDialogSize, setVideoDialogSize] = useState<
+    "compact" | "default" | "expanded"
+  >("default")
+  const [samplesCollapsed, setSamplesCollapsed] = useState(false)
+  const [hoverProgress, setHoverProgress] = useState<{
+    ratio: number
+    timeSec: number
+  } | null>(null)
+  const [debouncedHoverSec, setDebouncedHoverSec] = useState<number | null>(
+    null
+  )
+  const isDraggingVideoRef = useRef(false)
+  const hoverTimerRef = useRef<number | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const videoBoxRef = useRef<HTMLDivElement | null>(null)
 
@@ -332,8 +349,8 @@ export const MediaLibraryPanel = ({
         stepPhotoPreview(1)
       }
     }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
+    window.addEventListener("keydown", onKeyDown, true)
+    return () => window.removeEventListener("keydown", onKeyDown, true)
   }, [previewPhoto, stepPhotoPreview])
 
   const stepVideo = (delta: number) => {
@@ -937,10 +954,24 @@ export const MediaLibraryPanel = ({
       <Dialog
         open={activeVideo !== null}
         onOpenChange={(open) => {
-          if (!open) setActiveVideoId(null)
+          if (!open) {
+            setActiveVideoId(null)
+            setDragVideoTime(null)
+            setHoverProgress(null)
+            setDebouncedHoverSec(null)
+            isDraggingVideoRef.current = false
+          }
         }}
       >
-        <DialogContent className="w-[min(94vw,64rem)] max-w-[calc(100vw-2rem)] overflow-hidden p-3 sm:max-w-5xl sm:p-4">
+        <DialogContent
+          className={
+            videoDialogSize === "expanded"
+              ? "w-[96vw] max-w-[calc(100vw-1rem)] overflow-hidden p-3 sm:max-w-[96vw] sm:p-4"
+              : videoDialogSize === "compact"
+                ? "w-[min(92vw,42rem)] max-w-[calc(100vw-2rem)] overflow-hidden p-3 sm:max-w-2xl sm:p-4"
+                : "w-[min(94vw,64rem)] max-w-[calc(100vw-2rem)] overflow-hidden p-3 sm:max-w-5xl sm:p-4"
+          }
+        >
           {activeVideo ? (
             <div className="flex min-w-0 flex-col gap-3">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pr-8">
@@ -948,6 +979,39 @@ export const MediaLibraryPanel = ({
                   {activeVideo.name}
                 </DialogTitle>
                 <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="缩小弹窗"
+                    disabled={videoDialogSize === "compact"}
+                    onClick={() => setVideoDialogSize("compact")}
+                  >
+                    <ZoomOut className="size-4" />
+                    缩小
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="还原弹窗"
+                    disabled={videoDialogSize === "default"}
+                    onClick={() => setVideoDialogSize("default")}
+                  >
+                    <RotateCcw className="size-4" />
+                    还原
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="放大弹窗"
+                    disabled={videoDialogSize === "expanded"}
+                    onClick={() => setVideoDialogSize("expanded")}
+                  >
+                    <ZoomIn className="size-4" />
+                    放大
+                  </Button>
                   {videoItems.length > 1 ? (
                     <>
                       <Button
@@ -989,7 +1053,7 @@ export const MediaLibraryPanel = ({
 
               <div
                 ref={videoBoxRef}
-                className="flex flex-col overflow-hidden rounded-md border bg-black"
+                className="flex flex-col rounded-md border bg-black"
               >
                 <video
                   ref={videoRef}
@@ -1018,10 +1082,18 @@ export const MediaLibraryPanel = ({
                     event.currentTarget.volume = videoVolume
                   }}
                   onTimeUpdate={(event) => {
-                    setVideoTime(event.currentTarget.currentTime)
+                    if (!isDraggingVideoRef.current) {
+                      setVideoTime(event.currentTarget.currentTime)
+                    }
                   }}
                   onEnded={() => setVideoPlaying(false)}
-                  className="max-h-[62vh] w-full cursor-pointer object-contain"
+                  className={
+                    videoDialogSize === "expanded"
+                      ? "max-h-[76vh] w-full cursor-pointer rounded-t-md object-contain"
+                      : videoDialogSize === "compact"
+                        ? "max-h-[45vh] w-full cursor-pointer rounded-t-md object-contain"
+                        : "max-h-[62vh] w-full cursor-pointer rounded-t-md object-contain"
+                  }
                 >
                   <track kind="captions" label="无内置字幕" />
                 </video>
@@ -1051,7 +1123,7 @@ export const MediaLibraryPanel = ({
                   </Button>
 
                   <span className="shrink-0 font-mono text-[11px] text-zinc-300 tabular-nums">
-                    {formatDurationSec(videoTime)} /{" "}
+                    {formatDurationSec(dragVideoTime ?? videoTime)} /{" "}
                     {formatDurationSec(
                       videoDuration > 0
                         ? videoDuration
@@ -1059,35 +1131,113 @@ export const MediaLibraryPanel = ({
                     )}
                   </span>
 
-                  <input
-                    type="range"
-                    aria-label="视频进度"
-                    min={0}
-                    max={Math.max(
-                      1,
-                      videoDuration > 0
-                        ? videoDuration
-                        : (activeVideo.durationSec ?? 1)
-                    )}
-                    step={0.5}
-                    value={Math.min(
-                      videoTime,
-                      Math.max(
+                  <div
+                    className="relative flex min-w-0 flex-1 items-center"
+                    onPointerMove={(event) => {
+                      const totalSec =
+                        videoDuration > 0
+                          ? videoDuration
+                          : (activeVideo.durationSec ?? 0)
+                      if (totalSec <= 0) return
+                      const rect = event.currentTarget.getBoundingClientRect()
+                      if (rect.width <= 0) return
+                      const ratio = Math.min(
+                        1,
+                        Math.max(0, (event.clientX - rect.left) / rect.width)
+                      )
+                      const timeSec = Math.round(ratio * totalSec)
+                      setHoverProgress({ ratio, timeSec })
+                      if (hoverTimerRef.current !== null) {
+                        window.clearTimeout(hoverTimerRef.current)
+                      }
+                      hoverTimerRef.current = window.setTimeout(() => {
+                        setDebouncedHoverSec(timeSec)
+                      }, 100)
+                    }}
+                    onPointerLeave={() => {
+                      if (hoverTimerRef.current !== null) {
+                        window.clearTimeout(hoverTimerRef.current)
+                      }
+                      setHoverProgress(null)
+                      setDebouncedHoverSec(null)
+                    }}
+                  >
+                    {hoverProgress ? (
+                      <div
+                        data-testid="video-hover-preview"
+                        className="pointer-events-none absolute bottom-full z-20 mb-2.5 -translate-x-1/2 overflow-hidden rounded-md border border-white/15 bg-zinc-950/95 p-1 shadow-lg"
+                        style={{
+                          left: `${Math.min(92, Math.max(8, hoverProgress.ratio * 100))}%`,
+                        }}
+                      >
+                        <div className="h-20 w-36 overflow-hidden rounded-sm bg-black">
+                          <img
+                            src={mediaThumbUrl(
+                              activeVideo.id,
+                              debouncedHoverSec ?? hoverProgress.timeSec
+                            )}
+                            alt={`${activeVideo.name} ${formatDurationSec(hoverProgress.timeSec)}`}
+                            className="size-full object-cover"
+                          />
+                        </div>
+                        <div className="pt-1 text-center font-mono text-[11px] text-zinc-100 tabular-nums">
+                          {formatDurationSec(hoverProgress.timeSec)}
+                        </div>
+                      </div>
+                    ) : null}
+                    <input
+                      type="range"
+                      aria-label="视频进度"
+                      min={0}
+                      max={Math.max(
                         1,
                         videoDuration > 0
                           ? videoDuration
                           : (activeVideo.durationSec ?? 1)
-                      )
-                    )}
-                    onChange={(event) => {
-                      const next = Number(event.target.value)
-                      setVideoTime(next)
-                      if (videoRef.current) {
-                        videoRef.current.currentTime = next
-                      }
-                    }}
-                    className="h-1.5 flex-1 cursor-pointer accent-primary"
-                  />
+                      )}
+                      step={0.5}
+                      value={Math.min(
+                        dragVideoTime ?? videoTime,
+                        Math.max(
+                          1,
+                          videoDuration > 0
+                            ? videoDuration
+                            : (activeVideo.durationSec ?? 1)
+                        )
+                      )}
+                      onPointerDown={() => {
+                        isDraggingVideoRef.current = true
+                      }}
+                      onChange={(event) => {
+                        const next = Number(event.target.value)
+                        if (isDraggingVideoRef.current) {
+                          setDragVideoTime(next)
+                          return
+                        }
+                        setVideoTime(next)
+                        if (videoRef.current) {
+                          videoRef.current.currentTime = next
+                        }
+                      }}
+                      onPointerUp={() => {
+                        if (!isDraggingVideoRef.current) return
+                        isDraggingVideoRef.current = false
+                        const target = dragVideoTime
+                        setDragVideoTime(null)
+                        if (target !== null) {
+                          setVideoTime(target)
+                          if (videoRef.current) {
+                            videoRef.current.currentTime = target
+                          }
+                        }
+                      }}
+                      onPointerCancel={() => {
+                        isDraggingVideoRef.current = false
+                        setDragVideoTime(null)
+                      }}
+                      className="h-1.5 min-w-0 flex-1 cursor-pointer accent-primary"
+                    />
+                  </div>
 
                   <Button
                     type="button"
@@ -1146,31 +1296,54 @@ export const MediaLibraryPanel = ({
                 <div className="space-y-1.5 border-t pt-2.5">
                   <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                     <span>Sample 图片（{activeVideoSamples.length}）</span>
-                    <span>点击查看大图</span>
-                  </div>
-                  <div className="grid max-h-40 grid-cols-4 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-6">
-                    {activeVideoSamples.map((sample) => (
-                      <button
-                        key={sample.id}
+                    <div className="flex items-center gap-2">
+                      {samplesCollapsed ? null : <span>点击查看大图</span>}
+                      <Button
                         type="button"
-                        aria-label={`预览 ${sample.name}`}
-                        onClick={() => {
-                          setCustomPreviewPhotos(activeVideoSamples)
-                          setZoomed(false)
-                          setPreviewPhotoId(sample.id)
-                        }}
-                        className="group relative aspect-video cursor-pointer overflow-hidden rounded border bg-muted/30 transition hover:ring-2 hover:ring-primary"
+                        variant="ghost"
+                        size="xs"
+                        aria-expanded={!samplesCollapsed}
+                        onClick={() => setSamplesCollapsed((prev) => !prev)}
                       >
-                        <img
-                          src={mediaThumbUrl(sample.id)}
-                          alt={sample.name}
-                          loading="lazy"
-                          decoding="async"
-                          className="size-full object-cover transition group-hover:scale-105"
-                        />
-                      </button>
-                    ))}
+                        {samplesCollapsed ? (
+                          <>
+                            <ChevronDown className="size-3.5" />
+                            展开
+                          </>
+                        ) : (
+                          <>
+                            <ChevronUp className="size-3.5" />
+                            收起
+                          </>
+                        )}
+                      </Button>
+                    </div>
                   </div>
+                  {samplesCollapsed ? null : (
+                    <div className="grid max-h-40 grid-cols-4 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-6">
+                      {activeVideoSamples.map((sample) => (
+                        <button
+                          key={sample.id}
+                          type="button"
+                          aria-label={`预览 ${sample.name}`}
+                          onClick={() => {
+                            setCustomPreviewPhotos(activeVideoSamples)
+                            setZoomed(false)
+                            setPreviewPhotoId(sample.id)
+                          }}
+                          className="group relative aspect-video cursor-pointer overflow-hidden rounded border bg-muted/30 transition hover:ring-2 hover:ring-primary"
+                        >
+                          <img
+                            src={mediaThumbUrl(sample.id)}
+                            alt={sample.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="size-full object-cover transition group-hover:scale-105"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : null}
 

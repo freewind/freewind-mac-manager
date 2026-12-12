@@ -56,6 +56,7 @@ const MIME_BY_EXT: Record<string, string> = {
   avi: "video/x-msvideo",
   flv: "video/x-flv",
   ts: "video/mp2t",
+  wmv: "video/x-ms-wmv",
   mp3: "audio/mpeg",
   flac: "audio/flac",
   wav: "audio/wav",
@@ -97,12 +98,21 @@ const generateThumbFile = async (
   kind: MediaKind,
   itemId: string,
   filePath: string,
-  mtimeMs: number
+  mtimeMs: number,
+  timeSec?: number
 ): Promise<string | null> => {
   mkdirSync(THUMB_CACHE_DIR, { recursive: true })
+  const hasSeekTime =
+    kind === "videos" &&
+    typeof timeSec === "number" &&
+    Number.isFinite(timeSec) &&
+    timeSec >= 0
+  const seekBucket = hasSeekTime ? Math.max(0, Math.round(timeSec)) : null
   const thumbPath = path.join(
     THUMB_CACHE_DIR,
-    `${kind}-${itemId}-${Math.floor(mtimeMs)}.jpg`
+    seekBucket !== null
+      ? `${kind}-${itemId}-${Math.floor(mtimeMs)}-t${seekBucket}.jpg`
+      : `${kind}-${itemId}-${Math.floor(mtimeMs)}.jpg`
   )
   if (existsSync(thumbPath)) return thumbPath
 
@@ -142,7 +152,10 @@ const generateThumbFile = async (
   }
 
   if (kind === "videos") {
-    for (const seek of ["1", "0"]) {
+    const seekPoints = seekBucket !== null ? [String(seekBucket)] : ["1", "0"]
+    const scaleExpr =
+      seekBucket !== null ? "scale='min(320,iw)':-2" : "scale='min(480,iw)':-2"
+    for (const seek of seekPoints) {
       try {
         await execFileAsync(
           resolveCliBin("ffmpeg"),
@@ -155,7 +168,7 @@ const generateThumbFile = async (
             "-frames:v",
             "1",
             "-vf",
-            "scale='min(480,iw)':-2",
+            scaleExpr,
             thumbPath,
           ],
           { timeout: 12_000 }
@@ -195,7 +208,7 @@ const streamFileWithRange = (
   if (rangeHeader?.startsWith("bytes=") && total > 0) {
     const [startRaw, endRaw] = rangeHeader.slice("bytes=".length).split("-")
     const start = startRaw ? Number(startRaw) : 0
-    const end = endRaw ? Number(endRaw) : total - 1
+    const end = endRaw ? Math.min(total - 1, Number(endRaw)) : total - 1
     if (
       !Number.isInteger(start) ||
       !Number.isInteger(end) ||
@@ -237,11 +250,18 @@ export const registerMediaTransferEndpoints = (
         "Content-Length": String(stat.size),
       })
     }
+    const rawTime = c.req.query("t")
+    const parsedTime = rawTime !== undefined ? Number(rawTime) : Number.NaN
+    const timeSec =
+      item.kind === "videos" && Number.isFinite(parsedTime) && parsedTime >= 0
+        ? parsedTime
+        : undefined
     const thumbPath = await generateThumbFile(
       item.kind,
       item.id,
       item.path,
-      item.mtimeMs
+      item.mtimeMs,
+      timeSec
     )
     if (thumbPath) {
       const stat = statSync(thumbPath)
