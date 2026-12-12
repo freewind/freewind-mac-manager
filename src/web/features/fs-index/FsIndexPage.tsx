@@ -496,36 +496,54 @@ export const FsIndexPage = () => {
             </div>
 
             {/* 后台任务实时进度 */}
-            {activeTask && activeTask.status === "running" ? (
-              <Alert>
-                <LoaderCircle className="size-4 animate-spin" />
-                <AlertTitle className="text-xs">
-                  {activeTask.progress?.stage ?? "正在更新索引…"}
-                </AlertTitle>
-                <AlertDescription className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                  {activeTask.progress?.total ? (
-                    <span>
-                      目录进度：{activeTask.progress.done} /{" "}
-                      {activeTask.progress.total}
-                    </span>
-                  ) : activeTask.progress?.done ? (
-                    <span>
-                      已扫描节点：{activeTask.progress.done.toLocaleString()}
-                    </span>
-                  ) : null}
-                  {activeTask.progress?.bytesDone ? (
-                    <span>
-                      已统计：{formatBytes(activeTask.progress.bytesDone)}
-                    </span>
-                  ) : null}
-                  {activeTask.progress?.currentTarget ? (
-                    <span className="truncate font-mono">
-                      {activeTask.progress.currentTarget}
-                    </span>
-                  ) : null}
-                </AlertDescription>
-              </Alert>
-            ) : null}
+            {activeTask && activeTask.status === "running"
+              ? (() => {
+                  const progress = activeTask.progress
+                  const hasProgressDetail = Boolean(
+                    progress?.total ||
+                      progress?.done ||
+                      progress?.bytesDone ||
+                      progress?.currentTarget
+                  )
+                  return (
+                    <Alert
+                      className={
+                        hasProgressDetail
+                          ? undefined
+                          : "items-center [&>svg]:row-span-1 [&>svg]:translate-y-0"
+                      }
+                    >
+                      <LoaderCircle className="animate-spin" />
+                      <AlertTitle>
+                        {progress?.stage ?? "正在更新索引…"}
+                      </AlertTitle>
+                      {hasProgressDetail ? (
+                        <AlertDescription className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                          {progress?.total ? (
+                            <span>
+                              目录进度：{progress.done} / {progress.total}
+                            </span>
+                          ) : progress?.done ? (
+                            <span>
+                              已扫描节点：{progress.done.toLocaleString()}
+                            </span>
+                          ) : null}
+                          {progress?.bytesDone ? (
+                            <span>
+                              已统计：{formatBytes(progress.bytesDone)}
+                            </span>
+                          ) : null}
+                          {progress?.currentTarget ? (
+                            <span className="truncate font-mono">
+                              {progress.currentTarget}
+                            </span>
+                          ) : null}
+                        </AlertDescription>
+                      ) : null}
+                    </Alert>
+                  )
+                })()
+              : null}
           </CardContent>
         </Card>
 
