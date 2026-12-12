@@ -11,6 +11,7 @@ import {
 } from "node:fs"
 import path from "node:path"
 import { DATABASE_BACKUP_STATE_DIR } from "@server/env"
+import { resolveCliBin } from "./cli"
 
 /**
  * 数据库维护公共层：进程登记、排他恢复锁与启动维护屏障。
@@ -57,9 +58,13 @@ export type ProcessProbe = (pid: number) => string | null
  * 必然不同，因此它能证明「这个 PID 现在还是不是当初登记的那个进程」。
  */
 export const probeProcessStartedAt: ProcessProbe = (pid) => {
-  const result = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], {
-    encoding: "utf8",
-  })
+  const result = spawnSync(
+    resolveCliBin("ps"),
+    ["-o", "lstart=", "-p", String(pid)],
+    {
+      encoding: "utf8",
+    }
+  )
   if (result.error) {
     // ps 本身不可用：没有别的手段验证归属，抛错让调用方 fail-closed。
     throw new Error(`无法探测进程归属：${result.error.message}`)

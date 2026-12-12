@@ -12,6 +12,7 @@ import {
 } from "node:fs/promises"
 import { get as httpGet } from "node:http"
 import path from "node:path"
+import { resolveCliBin } from "@server/common/cli"
 import { PublicOperationError } from "@server/common/public-error"
 import { CADDY_BACKUP_DIR } from "@server/env"
 import type {
@@ -87,7 +88,7 @@ const runCaddy = (
 ): Promise<CaddyCommandResult> =>
   new Promise((resolve) => {
     execFile(
-      binaryPath,
+      resolveCliBin(binaryPath),
       args,
       { timeout, maxBuffer: COMMAND_MAX_BUFFER },
       (error, stdout, stderr) => {

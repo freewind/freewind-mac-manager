@@ -2,6 +2,7 @@ import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
 import { readlink } from "node:fs/promises"
 import { basename } from "node:path"
+import { resolveCliBin } from "@server/common/cli"
 import type { PortBinding } from "@shared/api-contract"
 
 const IS_LINUX = process.platform === "linux"
@@ -13,7 +14,9 @@ type PortState = PortBinding["state"]
 /** 运行命令并取回 stdout；退出码 0 / 1 都算成功（1 表示没有匹配项）。 */
 const run = (command: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] })
+    const child = spawn(resolveCliBin(command), args, {
+      stdio: ["ignore", "pipe", "pipe"],
+    })
     const timer = setTimeout(() => child.kill("SIGTERM"), 10_000)
     let stdout = ""
     let stderr = ""

@@ -1,4 +1,5 @@
 import { existsSync, lstatSync, realpathSync } from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import {
   type AppHono,
@@ -18,6 +19,19 @@ import {
 } from "./scanner"
 import type { MediaStore } from "./store"
 import { deleteMediaItemsSafe } from "./transfer"
+
+/** 展开开头的 ~ 为当前用户主目录并规范化为绝对路径。 */
+export const resolveMediaFolderPath = (
+  rawPath: string,
+  homeDir: string = os.homedir()
+): string => {
+  const trimmed = rawPath.trim()
+  if (trimmed === "~") return path.resolve(homeDir)
+  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
+    return path.resolve(homeDir, trimmed.slice(2))
+  }
+  return path.resolve(trimmed)
+}
 
 export const createMediaApp = (
   store: MediaStore,
@@ -46,7 +60,7 @@ export const createMediaApp = (
       const params = c.req.valid("param")
       const body = c.req.valid("json")
       try {
-        const resolved = path.resolve(body.path)
+        const resolved = resolveMediaFolderPath(body.path)
         if (!existsSync(resolved)) {
           throw new PublicOperationError(404, `目录不存在：${resolved}`)
         }

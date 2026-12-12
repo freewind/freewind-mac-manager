@@ -46,25 +46,25 @@ describe("AppSidebar", () => {
       </SidebarProvider>
     )
 
-    // 分组标题存在
+    // 分组标题与合并后的媒体库入口存在，不再拆成三个独立页面
     expect(screen.getByText("常用")).toBeTruthy()
     expect(screen.getByText("媒体库")).toBeTruthy()
-    expect(screen.getByText("图片相册")).toBeTruthy()
-    expect(screen.getByText("视频库")).toBeTruthy()
-    expect(screen.getByText("音乐播放器")).toBeTruthy()
+    expect(screen.queryByText("图片相册")).toBeNull()
+    expect(screen.queryByText("视频库")).toBeNull()
+    expect(screen.queryByText("音乐播放器")).toBeNull()
 
     // 搜索过滤与命中高亮（<mark>）
     const searchInput = screen.getByPlaceholderText("搜索功能…")
-    fireEvent.change(searchInput, { target: { value: "相册" } })
+    fireEvent.change(searchInput, { target: { value: "媒体" } })
 
     const marks = document.querySelectorAll("mark")
     expect(marks.length).toBeGreaterThan(0)
-    expect(marks[0]?.textContent).toBe("相册")
+    expect(marks[0]?.textContent).toBe("媒体")
     expect(screen.queryByText("FRP 内网穿透")).toBeNull()
 
     // 点选命中项触发回调
-    fireEvent.click(screen.getByRole("button", { name: /图片相册/ }))
-    expect(onSelect).toHaveBeenCalledWith("photos")
+    fireEvent.click(screen.getByRole("button", { name: /媒体库/ }))
+    expect(onSelect).toHaveBeenCalledWith("media")
 
     // 清空搜索恢复展示（常用与分组标题可见），关闭按钮可点击
     fireEvent.click(screen.getByRole("button", { name: "清空搜索" }))
@@ -94,7 +94,7 @@ describe("AppSidebar", () => {
     expect(screen.getByText("主机设置")).toBeTruthy()
     expect(screen.queryByText("权限矩阵")).toBeNull()
     expect(screen.queryByText("Docker")).toBeNull()
-    // 媒体库与 AI 与模型全组被禁用时，分组标题也不再展示
+    // 未启用的媒体库与全组被禁用的 AI 与模型不再展示
     expect(screen.queryByText("媒体库")).toBeNull()
     expect(screen.queryByText("AI 与模型")).toBeNull()
   })

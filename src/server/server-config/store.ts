@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite"
 import { SETTINGS_DATABASE_FILE } from "@server/env"
 import type { ServerConfigSettings } from "@shared/api-contract"
 import { ServerConfigSettingsSchema } from "@shared/api-contract/schemas/server-config"
-import { ALWAYS_ENABLED_FEATURES } from "@shared/features"
+import { ALWAYS_ENABLED_FEATURES, FEATURE_KEYS } from "@shared/features"
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS server_feature_config (
@@ -52,9 +52,24 @@ export class ServerConfigStore {
       .get(LOCAL_ROW_ID) as { config_json: string } | undefined
     if (!row) return defaultServerConfig()
     try {
-      const parsed = ServerConfigSettingsSchema.safeParse(
-        JSON.parse(row.config_json)
-      )
+      const raw = JSON.parse(row.config_json) as Record<string, unknown>
+      if (Array.isArray(raw.disabledFeatures)) {
+        const validKeys = new Set<string>(FEATURE_KEYS)
+        const legacy = new Set(
+          raw.disabledFeatures.filter((k): k is string => typeof k === "string")
+        )
+        const cleaned = [...legacy].filter((k) => validKeys.has(k))
+        if (
+          legacy.has("photos") &&
+          legacy.has("videos") &&
+          legacy.has("music") &&
+          !cleaned.includes("media")
+        ) {
+          cleaned.push("media")
+        }
+        raw.disabledFeatures = cleaned
+      }
+      const parsed = ServerConfigSettingsSchema.safeParse(raw)
       return parsed.success
         ? normalizeServerConfig(parsed.data)
         : defaultServerConfig()

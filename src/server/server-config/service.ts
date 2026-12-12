@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { findCliBin } from "@server/common/cli"
 import {
   CADDY_ADMIN_URL,
   CADDY_BINARY,
@@ -27,19 +28,7 @@ import { getServerConfigStore, type ServerConfigStore } from "./store"
 export const findExecutable = (
   candidates: readonly string[],
   commandName?: string
-): string | null => {
-  for (const candidate of candidates) {
-    if (candidate && existsSync(candidate)) return candidate
-  }
-  if (commandName) {
-    for (const dir of (process.env.PATH ?? "").split(":")) {
-      if (!dir) continue
-      const full = path.join(dir, commandName)
-      if (existsSync(full)) return full
-    }
-  }
-  return null
-}
+): string | null => findCliBin(commandName ?? "", { candidates })
 
 export const resolveOsLabel = (
   platform: NodeJS.Platform = process.platform

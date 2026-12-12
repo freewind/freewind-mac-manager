@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
+import { resolveCliBin } from "@server/common/cli"
 import { moveToTrash } from "@server/common/file-actions"
 import { PublicOperationError } from "@server/common/public-error"
 import type {
@@ -22,7 +23,7 @@ const runSystemctl = async (args: string[]): Promise<string> => {
   const bin = existsSync("/usr/bin/systemctl")
     ? "/usr/bin/systemctl"
     : "systemctl"
-  const { stdout } = await execFileAsync(bin, args, {
+  const { stdout } = await execFileAsync(resolveCliBin(bin), args, {
     maxBuffer: MAX_BUFFER,
     timeout: 15_000,
   })
@@ -33,7 +34,7 @@ const runJournalctl = async (args: string[]): Promise<string> => {
   const bin = existsSync("/usr/bin/journalctl")
     ? "/usr/bin/journalctl"
     : "journalctl"
-  const { stdout } = await execFileAsync(bin, args, {
+  const { stdout } = await execFileAsync(resolveCliBin(bin), args, {
     maxBuffer: MAX_BUFFER,
     timeout: 15_000,
   })

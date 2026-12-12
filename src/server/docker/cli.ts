@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process"
 import os from "node:os"
 import path from "node:path"
+import { resolveCliBin } from "@server/common/cli"
 import { cached, invalidateCached } from "@server/common/collect"
 import {
   DOCKER_CONTAINER_STATES,
@@ -119,7 +120,7 @@ export const execCommand: DockerCommandRunner = (
 ) =>
   new Promise((resolve, reject) => {
     const child = execFile(
-      command,
+      resolveCliBin(command),
       args,
       { maxBuffer: MAX_BUFFER, timeout: timeoutMs, encoding: "utf8" },
       (error, stdout, stderr) => {

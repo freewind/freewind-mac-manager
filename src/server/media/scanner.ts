@@ -2,6 +2,7 @@ import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import path from "node:path"
 import { promisify } from "node:util"
+import { resolveCliBin } from "@server/common/cli"
 import { PublicOperationError } from "@server/common/public-error"
 import {
   type FreewindFsIndexClient,
@@ -36,7 +37,7 @@ const probeVideoOrAudio = async (
 }> => {
   try {
     const { stdout } = await execFileAsync(
-      "ffprobe",
+      resolveCliBin("ffprobe"),
       [
         "-v",
         "error",

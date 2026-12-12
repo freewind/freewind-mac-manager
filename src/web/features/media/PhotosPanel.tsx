@@ -2,9 +2,9 @@ import type { MediaItem } from "@shared/api-contract"
 import { mediaStreamUrl, mediaThumbUrl } from "@shared/client-api"
 import { formatBytes, formatTimestamp } from "@shared/format"
 import { clampGridColumns, MEDIA_GRID_LIMITS } from "@shared/media"
-import { PageHeader } from "@web/components/custom/PageHeader"
 import { Button } from "@web/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@web/components/ui/dialog"
+import { Spinner } from "@web/components/ui/spinner"
 import { MediaDeleteDialog } from "@web/features/media/MediaDeleteDialog"
 import { MediaFolderManagerDialog } from "@web/features/media/MediaFolderManagerDialog"
 import { MediaToolbar } from "@web/features/media/MediaToolbar"
@@ -40,7 +40,7 @@ const readStoredColumns = (): number => {
   }
 }
 
-export const PhotosPage = () => {
+export const PhotosPanel = () => {
   const [folderId, setFolderId] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [columns, setColumns] = useState(readStoredColumns)
@@ -134,11 +134,10 @@ export const PhotosPage = () => {
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 sm:p-4">
-      <PageHeader title="图片相册" loading={query.isFetching}>
-        <span className="text-xs text-muted-foreground">
-          {items.length} 张图片
-        </span>
-      </PageHeader>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span>{items.length} 张图片</span>
+        {query.isFetching ? <Spinner aria-label="图片相册 加载中" /> : null}
+      </div>
 
       <MediaToolbar
         kind="photos"

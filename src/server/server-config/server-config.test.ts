@@ -30,7 +30,7 @@ describe("ServerConfigStore & capability detection", () => {
 
       const updated = store.updateConfig({
         ...initial,
-        disabledFeatures: ["overview", "hosts", "music", "music"],
+        disabledFeatures: ["overview", "hosts", "media", "media"],
         flclash: {
           enabled: true,
           dataDir: "/home/freewind/.config/mihomo",
@@ -39,7 +39,7 @@ describe("ServerConfigStore & capability detection", () => {
         },
       })
 
-      expect(updated.disabledFeatures).toEqual(["music"])
+      expect(updated.disabledFeatures).toEqual(["media"])
       expect(store.getConfig().flclash.dataDir).toBe(
         "/home/freewind/.config/mihomo"
       )

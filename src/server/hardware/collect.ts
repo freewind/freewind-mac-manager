@@ -4,6 +4,7 @@ import { readdir, readFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
+import { resolveCliBin } from "@server/common/cli"
 import type { HardwareOverview } from "@shared/api-contract"
 
 const execFileAsync = promisify(execFile)
@@ -32,7 +33,7 @@ type CacheEntry = { expiresAt: number; value: Promise<HardwareOverview> }
 const cache = new Map<string, CacheEntry>()
 
 const run = async (command: string, args: string[]): Promise<string> => {
-  const { stdout } = await execFileAsync(command, args, {
+  const { stdout } = await execFileAsync(resolveCliBin(command), args, {
     encoding: "utf8",
     maxBuffer: MAX_BUFFER,
     timeout: 10_000,

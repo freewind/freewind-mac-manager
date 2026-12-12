@@ -6,8 +6,8 @@ import {
   type MediaPlayMode,
   nextPlayIndex,
 } from "@shared/media"
-import { PageHeader } from "@web/components/custom/PageHeader"
 import { Button } from "@web/components/ui/button"
+import { Spinner } from "@web/components/ui/spinner"
 import { MediaDeleteDialog } from "@web/features/media/MediaDeleteDialog"
 import { MediaFolderManagerDialog } from "@web/features/media/MediaFolderManagerDialog"
 import { MediaToolbar } from "@web/features/media/MediaToolbar"
@@ -45,7 +45,7 @@ const PLAY_MODE_LABEL: Record<MediaPlayMode, string> = {
   shuffle: "随机播放",
 }
 
-export const MusicPage = () => {
+export const MusicPanel = () => {
   const [folderId, setFolderId] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [foldersOpen, setFoldersOpen] = useState(false)
@@ -177,11 +177,10 @@ export const MusicPage = () => {
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3 sm:p-4">
-        <PageHeader title="音乐播放器" loading={query.isFetching}>
-          <span className="text-xs text-muted-foreground">
-            {items.length} 首歌曲
-          </span>
-        </PageHeader>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>{items.length} 首歌曲</span>
+          {query.isFetching ? <Spinner aria-label="音乐播放器 加载中" /> : null}
+        </div>
 
         <MediaToolbar
           kind="music"

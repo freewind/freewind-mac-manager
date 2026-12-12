@@ -13,6 +13,7 @@ import { getRequestListener } from "@hono/node-server"
 import { createApp } from "@server/app"
 import { FreewindFsIndexClient } from "@server/fs-index/client"
 import { afterEach, describe, expect, it } from "vitest"
+import { resolveMediaFolderPath } from "./handlers"
 import { MediaStore } from "./store"
 
 const tempDirs: string[] = []
@@ -164,5 +165,17 @@ describe("media library endpoints", () => {
     expect(delBody.deletedIds).toEqual([uploaded.id])
 
     store.close()
+  })
+  it("resolveMediaFolderPath 正确展开 ~ 开头的目录路径", () => {
+    expect(resolveMediaFolderPath("~", "/Users/tester")).toBe("/Users/tester")
+    expect(resolveMediaFolderPath("~/Downloads/云下载", "/Users/tester")).toBe(
+      "/Users/tester/Downloads/云下载"
+    )
+    expect(resolveMediaFolderPath("  ~/Pictures/  ", "/Users/tester")).toBe(
+      "/Users/tester/Pictures"
+    )
+    expect(resolveMediaFolderPath("/Volumes/Media", "/Users/tester")).toBe(
+      "/Volumes/Media"
+    )
   })
 })

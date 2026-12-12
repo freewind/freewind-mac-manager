@@ -60,7 +60,7 @@ const messageOf = (error: DockerCommandError): string => {
     default:
       return isMissingContainerError(error)
         ? "容器不存在，请重新读取列表"
-        : "Docker 操作未能完成，请重新读取目标核实"
+        : `Docker 操作失败：${error.message || "未知错误"}`
   }
 }
 

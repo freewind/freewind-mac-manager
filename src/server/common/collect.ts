@@ -13,6 +13,7 @@ import type {
   ProcessInfo,
   SystemInfo,
 } from "@shared/api-contract"
+import { resolveCliBin } from "./cli"
 
 const IS_LINUX = process.platform === "linux"
 
@@ -28,15 +29,20 @@ const resolveBinary = (
 
 export const runCommand = (command: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => {
-    execFile(command, args, { maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
-      if (error) {
-        reject(
-          new Error(`${path.basename(command)} 执行失败：${error.message}`)
-        )
-        return
+    execFile(
+      resolveCliBin(command),
+      args,
+      { maxBuffer: 8 * 1024 * 1024 },
+      (error, stdout) => {
+        if (error) {
+          reject(
+            new Error(`${path.basename(command)} 执行失败：${error.message}`)
+          )
+          return
+        }
+        resolve(stdout)
       }
-      resolve(stdout)
-    })
+    )
   })
 
 const delay = (milliseconds: number): Promise<void> =>

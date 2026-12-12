@@ -36,14 +36,12 @@ import {
   Cpu,
   Database,
   EthernetPort,
-  Film,
   FolderTree,
   Gauge,
   Globe,
   Images,
   type LucideIcon,
   MessagesSquare,
-  Music,
   PanelLeftClose,
   Phone,
   Router,
@@ -66,7 +64,7 @@ import type {
 /** 功能菜单的唯一清单引用自 @shared/features。 */
 export type { FeatureKey }
 
-export type SidebarGroupId = "pinned" | "media" | "ai" | "network" | "system"
+export type SidebarGroupId = "pinned" | "ai" | "network" | "system"
 
 type FeatureItem = {
   key: FeatureKey
@@ -151,7 +149,6 @@ const saveStoredCollapsedGroups = (groups: SidebarGroupId[]): void => {
 
 const GROUPS: readonly GroupMeta[] = [
   { id: "pinned", label: "常用", collapsible: false, defaultOpen: true },
-  { id: "media", label: "媒体库", collapsible: true, defaultOpen: true },
   { id: "ai", label: "AI 与模型", collapsible: true, defaultOpen: true },
   { id: "network", label: "网络与服务", collapsible: true, defaultOpen: false },
   { id: "system", label: "系统与运维", collapsible: true, defaultOpen: false },
@@ -195,25 +192,30 @@ const FEATURES: readonly FeatureItem[] = [
   },
 
   {
-    key: "photos",
-    label: "图片相册",
+    key: "media",
+    label: "媒体库",
     icon: Images,
-    group: "media",
-    keywords: ["photo", "image", "gallery", "tp", "xc"],
-  },
-  {
-    key: "videos",
-    label: "视频库",
-    icon: Film,
-    group: "media",
-    keywords: ["video", "movie", "sp"],
-  },
-  {
-    key: "music",
-    label: "音乐播放器",
-    icon: Music,
-    group: "media",
-    keywords: ["music", "audio", "song", "yy"],
+    group: "pinned",
+    keywords: [
+      "media",
+      "photo",
+      "image",
+      "gallery",
+      "video",
+      "movie",
+      "music",
+      "audio",
+      "song",
+      "mt",
+      "tp",
+      "xc",
+      "sp",
+      "yy",
+      "图片",
+      "相册",
+      "视频",
+      "音乐",
+    ],
   },
 
   {

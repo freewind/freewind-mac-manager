@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process"
-import { existsSync, promises as fs } from "node:fs"
+import { promises as fs } from "node:fs"
 import path from "node:path"
 import { promisify } from "node:util"
+import { resolveCliBin } from "@server/common/cli"
 import {
   type FreewindFsIndexClient,
   FreewindFsIndexError,
@@ -93,11 +94,9 @@ export const listCandidateFiles = async (
   directory: string,
   maxDepth: number
 ): Promise<string[]> => {
-  const findBin = existsSync("/usr/bin/find")
-    ? "/usr/bin/find"
-    : existsSync("/bin/find")
-      ? "/bin/find"
-      : "find"
+  const findBin = resolveCliBin("find", {
+    candidates: ["/usr/bin/find", "/bin/find"],
+  })
   const { stdout } = await execFileAsync(
     findBin,
     [directory, "-maxdepth", String(maxDepth), "-type", "f", "-print"],

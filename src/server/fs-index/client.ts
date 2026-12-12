@@ -8,6 +8,7 @@ import {
 } from "node:fs"
 import path from "node:path"
 import { createInterface } from "node:readline"
+import { resolveCliBin } from "@server/common/cli"
 import { PublicOperationError } from "@server/common/public-error"
 import { stringify as stringifyToml } from "smol-toml"
 
@@ -248,7 +249,9 @@ export class FreewindFsIndexClient {
 
   constructor(options?: FreewindFsIndexClientOptions) {
     this.bin =
-      options?.bin ?? process.env.FREEWIND_FS_INDEX_BIN ?? "freewind-fs-index"
+      options?.bin ??
+      process.env.FREEWIND_FS_INDEX_BIN ??
+      resolveCliBin("freewind-fs-index")
     this.dataDir = options?.dataDir ?? process.env.FREEWIND_FS_INDEX_HOME
   }
 

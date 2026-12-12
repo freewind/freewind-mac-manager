@@ -6,9 +6,9 @@ import {
   formatDurationSec,
   MEDIA_GRID_LIMITS,
 } from "@shared/media"
-import { PageHeader } from "@web/components/custom/PageHeader"
 import { Button } from "@web/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@web/components/ui/dialog"
+import { Spinner } from "@web/components/ui/spinner"
 import { MediaDeleteDialog } from "@web/features/media/MediaDeleteDialog"
 import { MediaFolderManagerDialog } from "@web/features/media/MediaFolderManagerDialog"
 import { MediaToolbar } from "@web/features/media/MediaToolbar"
@@ -43,7 +43,7 @@ const readStoredColumns = (): number => {
   }
 }
 
-export const VideosPage = () => {
+export const VideosPanel = () => {
   const [folderId, setFolderId] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [columns, setColumns] = useState(readStoredColumns)
@@ -115,11 +115,10 @@ export const VideosPage = () => {
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 sm:p-4">
-      <PageHeader title="视频库" loading={query.isFetching}>
-        <span className="text-xs text-muted-foreground">
-          {items.length} 个视频
-        </span>
-      </PageHeader>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span>{items.length} 个视频</span>
+        {query.isFetching ? <Spinner aria-label="视频库 加载中" /> : null}
+      </div>
 
       <MediaToolbar
         kind="videos"

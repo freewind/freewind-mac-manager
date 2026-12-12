@@ -43,16 +43,14 @@ import { ServerConfigCard } from "@web/features/hosts/ServerConfigCard"
 import { useServerConfigQuery } from "@web/features/hosts/server-config-queries"
 import { McpBridgePage } from "@web/features/mcp-bridge/McpBridgePage"
 import { McpServersPage } from "@web/features/mcp-servers/McpServersPage"
-import { MusicPage } from "@web/features/music/MusicPage"
+import { MediaPage } from "@web/features/media/MediaPage"
 import { PermissionsPage } from "@web/features/permissions/PermissionsPage"
-import { PhotosPage } from "@web/features/photos/PhotosPage"
 import { PiPage } from "@web/features/pi/PiPage"
 import { PortsPage } from "@web/features/ports/PortsPage"
 import { ProcessesPage } from "@web/features/processes/ProcessesPage"
 import { SystemServicesPage } from "@web/features/system-services/SystemServicesPage"
 import { TaskCenter } from "@web/features/tasks/TaskCenter"
 import { TrafficPage } from "@web/features/traffic/TrafficPage"
-import { VideosPage } from "@web/features/videos/VideosPage"
 import { ArrowLeft } from "lucide-react"
 import {
   useCallback,
@@ -89,6 +87,13 @@ export const parseFeatureSearch = (
     ? { ...stringRest, [HOST_URL_PARAM]: normalizedHost }
     : stringRest
   if (typeof feature !== "string") return base
+  if (feature === "photos" || feature === "videos" || feature === "music") {
+    return {
+      ...base,
+      feature: "media",
+      ...(feature === "photos" ? {} : { mediaTab: feature }),
+    }
+  }
   return FEATURE_KEYS.includes(feature as FeatureKey)
     ? { ...base, feature: feature as FeatureKey }
     : base
@@ -119,8 +124,9 @@ const useFeatureNavigation = () => {
       search: (prev: AppSearch) => ({
         ...prev,
         feature: next === "overview" ? undefined : next,
-        // 切换功能时清掉 Pi 子页定位，避免留下无意义的深链。
+        // 切换功能时清掉子页定位，避免留下无意义的深链。
         piTab: undefined,
+        mediaTab: undefined,
       }),
     })
   }
@@ -345,9 +351,7 @@ export const App = () => {
                       {effectiveFeature === "certificates" ? (
                         <CertificatesPage />
                       ) : null}
-                      {effectiveFeature === "photos" ? <PhotosPage /> : null}
-                      {effectiveFeature === "videos" ? <VideosPage /> : null}
-                      {effectiveFeature === "music" ? <MusicPage /> : null}
+                      {effectiveFeature === "media" ? <MediaPage /> : null}
                     </div>
                   </HostFeatureErrorBoundary>
                 </QueryClientProvider>

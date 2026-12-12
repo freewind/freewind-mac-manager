@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto"
 import { readFile, rm, writeFile } from "node:fs/promises"
 import { get as httpGet } from "node:http"
 import path from "node:path"
+import { resolveCliBin } from "@server/common/cli"
 import {
   bootoutPlist,
   bootstrapPlist,
@@ -103,7 +104,7 @@ const runWithTimeout = (
 ): Promise<string> =>
   new Promise((resolve, reject) => {
     execFile(
-      command,
+      resolveCliBin(command),
       args,
       { timeout, maxBuffer: COMMAND_MAX_BUFFER },
       (error, stdout) => {
@@ -196,7 +197,7 @@ export const adaptCaddyConfig = (
 ): Promise<CaddyAdaptResult> =>
   new Promise((resolve) => {
     const child = execFile(
-      binaryPath,
+      resolveCliBin(binaryPath),
       ["adapt", "--config", "-", "--adapter", "caddyfile"],
       { timeout: ADAPT_TIMEOUT_MS, maxBuffer: COMMAND_MAX_BUFFER },
       (error, stdout, stderr) => {
@@ -246,7 +247,7 @@ export const defaultValidateCaddyFile = (
 ): Promise<CaddyValidateCommandResult> =>
   new Promise((resolve) => {
     execFile(
-      binaryPath,
+      resolveCliBin(binaryPath),
       ["validate", "--config", configFile, "--adapter", "caddyfile"],
       { timeout: VALIDATE_TIMEOUT_MS, maxBuffer: COMMAND_MAX_BUFFER },
       (error, stdout, stderr) => {

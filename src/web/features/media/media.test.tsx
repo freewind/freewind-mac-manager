@@ -7,9 +7,10 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
-import { MusicPage } from "@web/features/music/MusicPage"
-import { PhotosPage } from "@web/features/photos/PhotosPage"
-import { VideosPage } from "@web/features/videos/VideosPage"
+import { MediaPageView } from "@web/features/media/MediaPage"
+import { MusicPanel } from "@web/features/media/MusicPanel"
+import { PhotosPanel } from "@web/features/media/PhotosPanel"
+import { VideosPanel } from "@web/features/media/VideosPanel"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -48,7 +49,7 @@ describe("media feature pages", () => {
     cleanup()
   })
 
-  it("PhotosPage 支持调节列数、Shift 连选与大图预览切换", async () => {
+  it("PhotosPanel 支持调节列数、Shift 连选与大图预览切换", async () => {
     mockClientApi.fetchMediaLibrary.mockResolvedValue({
       kind: "photos",
       lastScannedAt: 2000,
@@ -104,7 +105,7 @@ describe("media feature pages", () => {
       ],
     })
 
-    renderWithQuery(<PhotosPage />)
+    renderWithQuery(<PhotosPanel />)
 
     expect(await screen.findByText("3 张图片")).toBeTruthy()
 
@@ -132,7 +133,7 @@ describe("media feature pages", () => {
     ).toBeTruthy()
   })
 
-  it("VideosPage 展示时长角标并打开视频播放弹窗", async () => {
+  it("VideosPanel 展示时长角标并打开视频播放弹窗", async () => {
     mockClientApi.fetchMediaLibrary.mockResolvedValue({
       kind: "videos",
       lastScannedAt: 2000,
@@ -162,7 +163,7 @@ describe("media feature pages", () => {
       ],
     })
 
-    renderWithQuery(<VideosPage />)
+    renderWithQuery(<VideosPanel />)
 
     expect(await screen.findByText("02:05")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "播放 clip.mp4" }))
@@ -178,7 +179,7 @@ describe("media feature pages", () => {
     })
   })
 
-  it("MusicPage 支持歌曲点播与播放模式切换", async () => {
+  it("MusicPanel 支持歌曲点播与播放模式切换", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue()
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {})
 
@@ -224,7 +225,7 @@ describe("media feature pages", () => {
       ],
     })
 
-    renderWithQuery(<MusicPage />)
+    renderWithQuery(<MusicPanel />)
 
     await screen.findByText("2 首歌曲")
     fireEvent.click(screen.getByRole("button", { name: "播放 song-one.mp3" }))
@@ -239,5 +240,36 @@ describe("media feature pages", () => {
     expect(
       screen.getByRole("button", { name: "切换播放模式：当前单曲循环" })
     ).toBeTruthy()
+  })
+  it("MediaPageView 支持在图片、视频、音乐标签间切换", async () => {
+    mockClientApi.fetchMediaLibrary.mockImplementation(
+      async (kind: string) => ({
+        kind,
+        lastScannedAt: 2000,
+        folders: [],
+        items: [],
+      })
+    )
+
+    const onSelectTab = vi.fn()
+    const { rerender } = renderWithQuery(
+      <MediaPageView tab="photos" onSelectTab={onSelectTab} />
+    )
+
+    expect(screen.getByRole("heading", { name: "媒体库" })).toBeTruthy()
+    expect(await screen.findByText("0 张图片")).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "视频" }))
+    expect(onSelectTab).toHaveBeenCalledWith("videos")
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    rerender(
+      <QueryClientProvider client={client}>
+        <MediaPageView tab="music" onSelectTab={onSelectTab} />
+      </QueryClientProvider>
+    )
+    expect(await screen.findByText("0 首歌曲")).toBeTruthy()
   })
 })

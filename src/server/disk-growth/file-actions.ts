@@ -2,6 +2,7 @@ import { execFile } from "node:child_process"
 import { existsSync, mkdirSync, renameSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import path from "node:path"
+import { resolveCliBin } from "@server/common/cli"
 
 const TRASH_DIR =
   process.platform === "linux"
@@ -10,7 +11,7 @@ const TRASH_DIR =
 
 const run = (command: string, args: string[]): Promise<void> =>
   new Promise((resolve, reject) => {
-    execFile(command, args, { timeout: 10_000 }, (error) => {
+    execFile(resolveCliBin(command), args, { timeout: 10_000 }, (error) => {
       if (error) {
         reject(error)
         return

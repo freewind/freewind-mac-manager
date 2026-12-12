@@ -15,6 +15,7 @@ import os from "node:os"
 import path from "node:path"
 import { pipeline } from "node:stream/promises"
 import { promisify } from "node:util"
+import { resolveCliBin } from "@server/common/cli"
 import {
   type AppEnv,
   type AppHono,
@@ -124,7 +125,7 @@ const generateThumbFile = async (
     }
     try {
       await execFileAsync(
-        "ffmpeg",
+        resolveCliBin("ffmpeg"),
         [
           "-y",
           "-i",
@@ -148,7 +149,7 @@ const generateThumbFile = async (
     for (const seek of ["1", "0"]) {
       try {
         await execFileAsync(
-          "ffmpeg",
+          resolveCliBin("ffmpeg"),
           [
             "-y",
             "-ss",
@@ -320,7 +321,7 @@ export const registerMediaTransferEndpoints = (
     )
     try {
       await execFileAsync(
-        "/usr/bin/zip",
+        resolveCliBin("zip", { candidates: ["/usr/bin/zip"] }),
         ["-j", "-q", tmpZip, ...items.map((item) => item.path)],
         { timeout: 120_000 }
       )

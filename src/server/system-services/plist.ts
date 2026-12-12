@@ -1,13 +1,14 @@
 import { execFile } from "node:child_process"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
+import { resolveCliBin } from "@server/common/cli"
 
 type PlistJson = Record<string, unknown>
 
 const runText = (command: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => {
     execFile(
-      command,
+      resolveCliBin(command),
       args,
       { maxBuffer: 8 * 1024 * 1024, timeout: 10_000 },
       (error, stdout) => {
