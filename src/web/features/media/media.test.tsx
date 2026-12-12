@@ -482,11 +482,38 @@ describe("media feature pages", () => {
     expect(
       screen.getByRole("button", { name: "放大弹窗" }).hasAttribute("disabled")
     ).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "最大化弹窗" }))
+    expect(
+      screen
+        .getByRole("button", { name: "最大化弹窗" })
+        .hasAttribute("disabled")
+    ).toBe(true)
     fireEvent.click(screen.getByRole("button", { name: "缩小弹窗" }))
     expect(
       screen.getByRole("button", { name: "缩小弹窗" }).hasAttribute("disabled")
     ).toBe(true)
     fireEvent.click(screen.getByRole("button", { name: "还原弹窗" }))
+    expect(
+      screen.getByRole("button", { name: "还原弹窗" }).hasAttribute("disabled")
+    ).toBe(true)
+
+    // 默认开启长宽锁定，拖拽调整大小并自动记住到 localStorage
+    const resizeHandle = screen.getByRole("button", {
+      name: "拖拽调整弹窗大小",
+    })
+    fireEvent.pointerDown(resizeHandle, { clientX: 500, clientY: 500 })
+    fireEvent.pointerMove(window, { clientX: 560, clientY: 530 })
+    fireEvent.pointerUp(window)
+    expect(
+      window.localStorage.getItem("media.videoDialog.customSize")
+    ).not.toBeNull()
+    expect(
+      screen.getByRole("button", { name: "还原弹窗" }).hasAttribute("disabled")
+    ).toBe(false)
+    fireEvent.click(screen.getByRole("button", { name: "还原弹窗" }))
+    expect(
+      window.localStorage.getItem("media.videoDialog.customSize")
+    ).toBeNull()
     expect(
       screen.getByRole("button", { name: "还原弹窗" }).hasAttribute("disabled")
     ).toBe(true)

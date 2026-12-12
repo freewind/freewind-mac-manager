@@ -65,6 +65,43 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 const STORAGE_KEY = "media.grid.columns"
 const SORT_STORAGE_KEY = "media.sortBy"
 const VIEW_MODE_STORAGE_KEY = "media.viewMode"
+const VIDEO_DIALOG_SIZE_STORAGE_KEY = "media.videoDialog.customSize"
+
+type CustomDialogSize = { width: number; height?: number }
+
+const readStoredVideoDialogSize = (): CustomDialogSize | null => {
+  try {
+    const raw = window.localStorage.getItem(VIDEO_DIALOG_SIZE_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { width?: unknown; height?: unknown }
+    if (typeof parsed.width !== "number" || !Number.isFinite(parsed.width)) {
+      return null
+    }
+    const width = Math.max(360, Math.round(parsed.width))
+    const height =
+      typeof parsed.height === "number" && Number.isFinite(parsed.height)
+        ? Math.max(320, Math.round(parsed.height))
+        : undefined
+    return height !== undefined ? { width, height } : { width }
+  } catch {
+    return null
+  }
+}
+
+const writeStoredVideoDialogSize = (next: CustomDialogSize | null) => {
+  try {
+    if (next) {
+      window.localStorage.setItem(
+        VIDEO_DIALOG_SIZE_STORAGE_KEY,
+        JSON.stringify(next)
+      )
+    } else {
+      window.localStorage.removeItem(VIDEO_DIALOG_SIZE_STORAGE_KEY)
+    }
+  } catch {
+    // 忽略存储限制
+  }
+}
 
 const VALID_SORT_BY = new Set<MediaSortBy>([
   "mtime-desc",
@@ -147,8 +184,11 @@ export const MediaLibraryPanel = ({
   const [videoVolume, setVideoVolume] = useState(0.85)
   const [dragVideoTime, setDragVideoTime] = useState<number | null>(null)
   const [videoDialogSize, setVideoDialogSize] = useState<
-    "compact" | "default" | "expanded"
+    "compact" | "default" | "expanded" | "maximized"
   >("default")
+  const [customVideoSize, setCustomVideoSize] =
+    useState<CustomDialogSize | null>(readStoredVideoDialogSize)
+  const videoDialogRef = useRef<HTMLDivElement | null>(null)
   const [hoverProgress, setHoverProgress] = useState<{
     ratio: number
     timeSec: number
@@ -295,6 +335,75 @@ export const MediaLibraryPanel = ({
     }
   }
 
+  const startVideoDialogResize = (
+    mode: "width" | "height" | "both",
+    event: React.PointerEvent<HTMLElement>
+  ) => {
+    const dialogEl = videoDialogRef.current
+    if (!dialogEl) return
+    event.preventDefault()
+    event.stopPropagation()
+    const rect = dialogEl.getBoundingClientRect()
+    const startX = event.clientX
+    const startY = event.clientY
+    const startWidth = rect.width || 640
+    const startHeight = rect.height || 480
+    const aspectRatio = startWidth / Math.max(1, startHeight)
+    let latestSize: CustomDialogSize | null = null
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const maxWidth = Math.max(360, window.innerWidth - 16)
+      const maxHeight = Math.max(320, window.innerHeight - 16)
+      const dx = (moveEvent.clientX - startX) * 2
+      const dy = (moveEvent.clientY - startY) * 2
+
+      let nextWidth = startWidth
+      let nextHeight: number | undefined = customVideoSize?.height
+
+      if (mode === "height") {
+        const h = Math.min(
+          maxHeight,
+          Math.max(320, Math.round(startHeight + dy))
+        )
+        const w = Math.min(maxWidth, Math.max(360, Math.round(h * aspectRatio)))
+        nextWidth = w
+        nextHeight = Math.min(
+          maxHeight,
+          Math.max(320, Math.round(w / aspectRatio))
+        )
+      } else {
+        const w = Math.min(maxWidth, Math.max(360, Math.round(startWidth + dx)))
+        const h = Math.min(
+          maxHeight,
+          Math.max(320, Math.round(w / aspectRatio))
+        )
+        nextHeight = h
+        nextWidth = Math.min(
+          maxWidth,
+          Math.max(360, Math.round(h * aspectRatio))
+        )
+      }
+
+      latestSize =
+        nextHeight !== undefined
+          ? { width: nextWidth, height: nextHeight }
+          : { width: nextWidth }
+      setCustomVideoSize(latestSize)
+    }
+
+    const onPointerUp = () => {
+      window.removeEventListener("pointermove", onPointerMove)
+      window.removeEventListener("pointerup", onPointerUp)
+      window.removeEventListener("pointercancel", onPointerUp)
+      if (latestSize) {
+        writeStoredVideoDialogSize(latestSize)
+      }
+    }
+
+    window.addEventListener("pointermove", onPointerMove)
+    window.addEventListener("pointerup", onPointerUp)
+    window.addEventListener("pointercancel", onPointerUp)
+  }
   const handleSortByChange = (next: MediaSortBy) => {
     setSortBy(next)
     try {
@@ -952,17 +1061,46 @@ export const MediaLibraryPanel = ({
         }}
       >
         <DialogContent
-          className="overflow-hidden p-3 sm:p-4"
+          ref={videoDialogRef}
+          className={
+            videoDialogSize === "maximized" && customVideoSize === null
+              ? "flex flex-col overflow-hidden rounded-none p-3 sm:p-4"
+              : "flex flex-col overflow-hidden p-3 sm:p-4"
+          }
           style={
-            videoDialogSize === "expanded"
-              ? { width: "96vw", maxWidth: "96vw" }
-              : videoDialogSize === "compact"
-                ? { width: "min(92vw, 640px)", maxWidth: "calc(100vw - 2rem)" }
-                : { width: "min(94vw, 1024px)", maxWidth: "calc(100vw - 2rem)" }
+            customVideoSize
+              ? {
+                  width: `${customVideoSize.width}px`,
+                  maxWidth: "calc(100vw - 1rem)",
+                  ...(customVideoSize.height !== undefined
+                    ? {
+                        height: `${customVideoSize.height}px`,
+                        maxHeight: "calc(100vh - 1rem)",
+                      }
+                    : {}),
+                }
+              : videoDialogSize === "maximized"
+                ? {
+                    width: "100vw",
+                    maxWidth: "100vw",
+                    height: "100dvh",
+                    maxHeight: "100dvh",
+                  }
+                : videoDialogSize === "expanded"
+                  ? { width: "96vw", maxWidth: "96vw" }
+                  : videoDialogSize === "compact"
+                    ? {
+                        width: "min(92vw, 640px)",
+                        maxWidth: "calc(100vw - 2rem)",
+                      }
+                    : {
+                        width: "min(94vw, 1024px)",
+                        maxWidth: "calc(100vw - 2rem)",
+                      }
           }
         >
           {activeVideo ? (
-            <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pr-8">
                 <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">
                   {activeVideo.name}
@@ -973,8 +1111,14 @@ export const MediaLibraryPanel = ({
                     variant="outline"
                     size="sm"
                     aria-label="缩小弹窗"
-                    disabled={videoDialogSize === "compact"}
-                    onClick={() => setVideoDialogSize("compact")}
+                    disabled={
+                      videoDialogSize === "compact" && customVideoSize === null
+                    }
+                    onClick={() => {
+                      setCustomVideoSize(null)
+                      writeStoredVideoDialogSize(null)
+                      setVideoDialogSize("compact")
+                    }}
                   >
                     <ZoomOut className="size-4" />
                     缩小
@@ -984,8 +1128,14 @@ export const MediaLibraryPanel = ({
                     variant="outline"
                     size="sm"
                     aria-label="还原弹窗"
-                    disabled={videoDialogSize === "default"}
-                    onClick={() => setVideoDialogSize("default")}
+                    disabled={
+                      videoDialogSize === "default" && customVideoSize === null
+                    }
+                    onClick={() => {
+                      setCustomVideoSize(null)
+                      writeStoredVideoDialogSize(null)
+                      setVideoDialogSize("default")
+                    }}
                   >
                     <RotateCcw className="size-4" />
                     还原
@@ -995,11 +1145,35 @@ export const MediaLibraryPanel = ({
                     variant="outline"
                     size="sm"
                     aria-label="放大弹窗"
-                    disabled={videoDialogSize === "expanded"}
-                    onClick={() => setVideoDialogSize("expanded")}
+                    disabled={
+                      videoDialogSize === "expanded" && customVideoSize === null
+                    }
+                    onClick={() => {
+                      setCustomVideoSize(null)
+                      writeStoredVideoDialogSize(null)
+                      setVideoDialogSize("expanded")
+                    }}
                   >
                     <ZoomIn className="size-4" />
                     放大
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label="最大化弹窗"
+                    disabled={
+                      videoDialogSize === "maximized" &&
+                      customVideoSize === null
+                    }
+                    onClick={() => {
+                      setCustomVideoSize(null)
+                      writeStoredVideoDialogSize(null)
+                      setVideoDialogSize("maximized")
+                    }}
+                  >
+                    <Maximize2 className="size-4" />
+                    最大化
                   </Button>
                   {videoItems.length > 1 ? (
                     <>
@@ -1042,7 +1216,7 @@ export const MediaLibraryPanel = ({
 
               <div
                 ref={videoBoxRef}
-                className="flex flex-col rounded-md border bg-black"
+                className="flex min-h-0 flex-1 flex-col rounded-md border bg-black"
               >
                 <video
                   ref={videoRef}
@@ -1077,11 +1251,15 @@ export const MediaLibraryPanel = ({
                   }}
                   onEnded={() => setVideoPlaying(false)}
                   className={
-                    videoDialogSize === "expanded"
-                      ? "max-h-[76vh] w-full cursor-pointer rounded-t-md object-contain"
-                      : videoDialogSize === "compact"
-                        ? "max-h-[45vh] w-full cursor-pointer rounded-t-md object-contain"
-                        : "max-h-[62vh] w-full cursor-pointer rounded-t-md object-contain"
+                    customVideoSize?.height !== undefined ||
+                    (videoDialogSize === "maximized" &&
+                      customVideoSize === null)
+                      ? "min-h-0 w-full flex-1 cursor-pointer rounded-t-md object-contain"
+                      : videoDialogSize === "expanded"
+                        ? "max-h-[76vh] w-full cursor-pointer rounded-t-md object-contain"
+                        : videoDialogSize === "compact"
+                          ? "max-h-[45vh] w-full cursor-pointer rounded-t-md object-contain"
+                          : "max-h-[62vh] w-full cursor-pointer rounded-t-md object-contain"
                   }
                 >
                   <track kind="captions" label="无内置字幕" />
@@ -1281,7 +1459,7 @@ export const MediaLibraryPanel = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span className="break-all">{activeVideo.path}</span>
                 <span>
                   {formatBytes(activeVideo.size)}
@@ -1293,6 +1471,27 @@ export const MediaLibraryPanel = ({
               </div>
             </div>
           ) : null}
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="拖拽调整弹窗宽度"
+            onPointerDown={(event) => startVideoDialogResize("width", event)}
+            className="absolute top-3 right-0 bottom-3 w-1.5 cursor-ew-resize border-0 bg-transparent p-0 hover:bg-primary/25"
+          />
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="拖拽调整弹窗高度"
+            onPointerDown={(event) => startVideoDialogResize("height", event)}
+            className="absolute right-3 bottom-0 left-3 h-1.5 cursor-ns-resize border-0 bg-transparent p-0 hover:bg-primary/25"
+          />
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="拖拽调整弹窗大小"
+            onPointerDown={(event) => startVideoDialogResize("both", event)}
+            className="absolute right-0 bottom-0 size-3.5 cursor-nwse-resize rounded-br-xl border-0 bg-transparent p-0 hover:bg-primary/35"
+          />
         </DialogContent>
       </Dialog>
 
