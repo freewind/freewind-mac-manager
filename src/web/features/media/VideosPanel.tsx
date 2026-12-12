@@ -19,6 +19,7 @@ import {
   useScanMediaLibrary,
 } from "@web/features/media/queries"
 import { useMediaSelection } from "@web/features/media/useMediaSelection"
+import { VirtualMediaGrid } from "@web/features/media/VirtualMediaView"
 import {
   Check,
   ChevronLeft,
@@ -114,34 +115,36 @@ export const VideosPanel = () => {
   }
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 sm:p-4">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+    <div className="flex h-full flex-col gap-3 overflow-hidden p-3 sm:p-4">
+      <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
         <span>{items.length} 个视频</span>
         {query.isFetching ? <Spinner aria-label="视频库 加载中" /> : null}
       </div>
 
-      <MediaToolbar
-        kind="videos"
-        folders={folders}
-        folderId={folderId}
-        onFolderIdChange={setFolderId}
-        searchQuery={searchQuery}
-        onSearchQueryChange={setSearchQuery}
-        columns={columns}
-        onColumnsChange={handleColumnsChange}
-        scanning={scanMutation.isPending}
-        onScan={() => scanMutation.mutate()}
-        onOpenFolders={() => setFoldersOpen(true)}
-        uploading={uploading}
-        onUploadFiles={(targetId, files) => void uploadFiles(targetId, files)}
-        selectedItems={selectedItems}
-        totalCount={items.length}
-        selectionMode={selection.selectionMode}
-        onToggleSelectionMode={selection.toggleSelectionMode}
-        onSelectAll={selection.selectAll}
-        onClearSelection={selection.clearSelection}
-        onRequestDelete={() => setDeleteOpen(true)}
-      />
+      <div className="shrink-0">
+        <MediaToolbar
+          kind="videos"
+          folders={folders}
+          folderId={folderId}
+          onFolderIdChange={setFolderId}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          columns={columns}
+          onColumnsChange={handleColumnsChange}
+          scanning={scanMutation.isPending}
+          onScan={() => scanMutation.mutate()}
+          onOpenFolders={() => setFoldersOpen(true)}
+          uploading={uploading}
+          onUploadFiles={(targetId, files) => void uploadFiles(targetId, files)}
+          selectedItems={selectedItems}
+          totalCount={items.length}
+          selectionMode={selection.selectionMode}
+          onToggleSelectionMode={selection.toggleSelectionMode}
+          onSelectAll={selection.selectAll}
+          onClearSelection={selection.clearSelection}
+          onRequestDelete={() => setDeleteOpen(true)}
+        />
+      </div>
 
       {query.isError ? (
         <div className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
@@ -182,17 +185,17 @@ export const VideosPanel = () => {
           ) : null}
         </div>
       ) : (
-        <div
-          className="grid gap-2 sm:gap-3"
-          style={{
-            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-          }}
-        >
-          {items.map((item) => {
+        <VirtualMediaGrid
+          items={items}
+          columns={columns}
+          gap={10}
+          estimateRowHeight={(columnWidth) => columnWidth * (9 / 16) + 52}
+          getItemKey={(item) => item.id}
+          scrollKey={`${folderId}\n${searchQuery}`}
+          renderItem={(item) => {
             const selected = selection.selectedSet.has(item.id)
             return (
               <div
-                key={item.id}
                 className={`group flex flex-col overflow-hidden rounded-md border bg-card transition ${
                   selected ? "ring-2 ring-primary ring-offset-1" : ""
                 }`}
@@ -222,6 +225,7 @@ export const VideosPanel = () => {
                       src={mediaThumbUrl("videos", item.id)}
                       alt={item.name}
                       loading="lazy"
+                      decoding="async"
                       className="size-full object-cover transition duration-200 group-hover:opacity-90"
                     />
                     <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -272,8 +276,8 @@ export const VideosPanel = () => {
                 </div>
               </div>
             )
-          })}
-        </div>
+          }}
+        />
       )}
 
       <Dialog

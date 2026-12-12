@@ -18,6 +18,7 @@ import {
   useScanMediaLibrary,
 } from "@web/features/media/queries"
 import { useMediaSelection } from "@web/features/media/useMediaSelection"
+import { VirtualMediaList } from "@web/features/media/VirtualMediaView"
 import {
   Check,
   Download,
@@ -176,32 +177,36 @@ export const MusicPanel = () => {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3 sm:p-4">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4">
+        <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
           <span>{items.length} 首歌曲</span>
           {query.isFetching ? <Spinner aria-label="音乐播放器 加载中" /> : null}
         </div>
 
-        <MediaToolbar
-          kind="music"
-          folders={folders}
-          folderId={folderId}
-          onFolderIdChange={setFolderId}
-          searchQuery={searchQuery}
-          onSearchQueryChange={setSearchQuery}
-          scanning={scanMutation.isPending}
-          onScan={() => scanMutation.mutate()}
-          onOpenFolders={() => setFoldersOpen(true)}
-          uploading={uploading}
-          onUploadFiles={(targetId, files) => void uploadFiles(targetId, files)}
-          selectedItems={selectedItems}
-          totalCount={items.length}
-          selectionMode={selection.selectionMode}
-          onToggleSelectionMode={selection.toggleSelectionMode}
-          onSelectAll={selection.selectAll}
-          onClearSelection={selection.clearSelection}
-          onRequestDelete={() => setDeleteOpen(true)}
-        />
+        <div className="shrink-0">
+          <MediaToolbar
+            kind="music"
+            folders={folders}
+            folderId={folderId}
+            onFolderIdChange={setFolderId}
+            searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            scanning={scanMutation.isPending}
+            onScan={() => scanMutation.mutate()}
+            onOpenFolders={() => setFoldersOpen(true)}
+            uploading={uploading}
+            onUploadFiles={(targetId, files) =>
+              void uploadFiles(targetId, files)
+            }
+            selectedItems={selectedItems}
+            totalCount={items.length}
+            selectionMode={selection.selectionMode}
+            onToggleSelectionMode={selection.toggleSelectionMode}
+            onSelectAll={selection.selectAll}
+            onClearSelection={selection.clearSelection}
+            onRequestDelete={() => setDeleteOpen(true)}
+          />
+        </div>
 
         {query.isError ? (
           <div className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
@@ -242,13 +247,16 @@ export const MusicPanel = () => {
             ) : null}
           </div>
         ) : (
-          <ul className="divide-y rounded-md border">
-            {items.map((item, idx) => {
+          <VirtualMediaList
+            items={items}
+            estimateItemHeight={56}
+            getItemKey={(item) => item.id}
+            scrollKey={`${folderId}\n${searchQuery}`}
+            renderItem={(item, idx) => {
               const selected = selection.selectedSet.has(item.id)
               const isCurrent = currentId === item.id
               return (
-                <li
-                  key={item.id}
+                <div
                   className={`flex items-center gap-2 px-2.5 py-2 text-sm transition hover:bg-muted/40 ${
                     isCurrent ? "bg-primary/5" : ""
                   } ${selected ? "bg-muted/60" : ""}`}
@@ -355,10 +363,10 @@ export const MusicPanel = () => {
                   >
                     <Download className="size-3.5" />
                   </Button>
-                </li>
+                </div>
               )
-            })}
-          </ul>
+            }}
+          />
         )}
       </div>
 

@@ -15,6 +15,7 @@ import {
   useScanMediaLibrary,
 } from "@web/features/media/queries"
 import { useMediaSelection } from "@web/features/media/useMediaSelection"
+import { VirtualMediaGrid } from "@web/features/media/VirtualMediaView"
 import {
   Check,
   ChevronLeft,
@@ -133,34 +134,36 @@ export const PhotosPanel = () => {
   }, [previewItem, stepPreview])
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 sm:p-4">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+    <div className="flex h-full flex-col gap-3 overflow-hidden p-3 sm:p-4">
+      <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
         <span>{items.length} 张图片</span>
         {query.isFetching ? <Spinner aria-label="图片相册 加载中" /> : null}
       </div>
 
-      <MediaToolbar
-        kind="photos"
-        folders={folders}
-        folderId={folderId}
-        onFolderIdChange={setFolderId}
-        searchQuery={searchQuery}
-        onSearchQueryChange={setSearchQuery}
-        columns={columns}
-        onColumnsChange={handleColumnsChange}
-        scanning={scanMutation.isPending}
-        onScan={() => scanMutation.mutate()}
-        onOpenFolders={() => setFoldersOpen(true)}
-        uploading={uploading}
-        onUploadFiles={(targetId, files) => void uploadFiles(targetId, files)}
-        selectedItems={selectedItems}
-        totalCount={items.length}
-        selectionMode={selection.selectionMode}
-        onToggleSelectionMode={selection.toggleSelectionMode}
-        onSelectAll={selection.selectAll}
-        onClearSelection={selection.clearSelection}
-        onRequestDelete={() => setDeleteOpen(true)}
-      />
+      <div className="shrink-0">
+        <MediaToolbar
+          kind="photos"
+          folders={folders}
+          folderId={folderId}
+          onFolderIdChange={setFolderId}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          columns={columns}
+          onColumnsChange={handleColumnsChange}
+          scanning={scanMutation.isPending}
+          onScan={() => scanMutation.mutate()}
+          onOpenFolders={() => setFoldersOpen(true)}
+          uploading={uploading}
+          onUploadFiles={(targetId, files) => void uploadFiles(targetId, files)}
+          selectedItems={selectedItems}
+          totalCount={items.length}
+          selectionMode={selection.selectionMode}
+          onToggleSelectionMode={selection.toggleSelectionMode}
+          onSelectAll={selection.selectAll}
+          onClearSelection={selection.clearSelection}
+          onRequestDelete={() => setDeleteOpen(true)}
+        />
+      </div>
 
       {query.isError ? (
         <div className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
@@ -201,17 +204,17 @@ export const PhotosPanel = () => {
           ) : null}
         </div>
       ) : (
-        <div
-          className="grid gap-1.5 sm:gap-2"
-          style={{
-            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-          }}
-        >
-          {items.map((item) => {
+        <VirtualMediaGrid
+          items={items}
+          columns={columns}
+          gap={8}
+          estimateRowHeight={(columnWidth) => columnWidth}
+          getItemKey={(item) => item.id}
+          scrollKey={`${folderId}\n${searchQuery}`}
+          renderItem={(item) => {
             const selected = selection.selectedSet.has(item.id)
             return (
               <div
-                key={item.id}
                 className={`group relative aspect-square overflow-hidden rounded-md border bg-muted/30 transition ${
                   selected ? "ring-2 ring-primary ring-offset-1" : ""
                 }`}
@@ -241,6 +244,7 @@ export const PhotosPanel = () => {
                     src={mediaThumbUrl("photos", item.id)}
                     alt={item.name}
                     loading="lazy"
+                    decoding="async"
                     className="size-full object-cover transition duration-200 group-hover:scale-[1.03]"
                   />
                 </button>
@@ -271,8 +275,8 @@ export const PhotosPanel = () => {
                 </div>
               </div>
             )
-          })}
-        </div>
+          }}
+        />
       )}
 
       <Dialog

@@ -272,4 +272,106 @@ describe("media feature pages", () => {
     )
     expect(await screen.findByText("0 首歌曲")).toBeTruthy()
   })
+  it("大数量媒体项启用虚拟列表，只渲染可视区域附近节点", async () => {
+    mockClientApi.fetchMediaLibrary.mockResolvedValueOnce({
+      kind: "photos",
+      lastScannedAt: 2000,
+      folders: [
+        {
+          id: "f1",
+          kind: "photos",
+          path: "/tmp/photos",
+          label: "海量相册",
+          createdAt: 1000,
+        },
+      ],
+      items: Array.from({ length: 200 }, (_, i) => ({
+        id: `p-${i}`,
+        folderId: "f1",
+        kind: "photos",
+        name: `photo-${i}.jpg`,
+        path: `/tmp/photos/photo-${i}.jpg`,
+        ext: "jpg",
+        size: 1024,
+        mtimeMs: 3000 - i,
+        durationSec: null,
+        width: 800,
+        height: 600,
+      })),
+    })
+
+    const photosView = renderWithQuery(<PhotosPanel />)
+    expect(await screen.findByText("200 张图片")).toBeTruthy()
+    const renderedPhotos = photosView.container.querySelectorAll("img").length
+    expect(renderedPhotos).toBeGreaterThan(0)
+    expect(renderedPhotos).toBeLessThan(60)
+    photosView.unmount()
+
+    mockClientApi.fetchMediaLibrary.mockResolvedValueOnce({
+      kind: "videos",
+      lastScannedAt: 2000,
+      folders: [
+        {
+          id: "v1",
+          kind: "videos",
+          path: "/tmp/videos",
+          label: "海量视频",
+          createdAt: 1000,
+        },
+      ],
+      items: Array.from({ length: 120 }, (_, i) => ({
+        id: `v-${i}`,
+        folderId: "v1",
+        kind: "videos",
+        name: `video-${i}.mp4`,
+        path: `/tmp/videos/video-${i}.mp4`,
+        ext: "mp4",
+        size: 10240,
+        mtimeMs: 3000 - i,
+        durationSec: 60,
+        width: 1920,
+        height: 1080,
+      })),
+    })
+
+    const videosView = renderWithQuery(<VideosPanel />)
+    expect(await screen.findByText("120 个视频")).toBeTruthy()
+    const renderedVideos = videosView.container.querySelectorAll("img").length
+    expect(renderedVideos).toBeGreaterThan(0)
+    expect(renderedVideos).toBeLessThan(50)
+    videosView.unmount()
+
+    mockClientApi.fetchMediaLibrary.mockResolvedValueOnce({
+      kind: "music",
+      lastScannedAt: 2000,
+      folders: [
+        {
+          id: "m1",
+          kind: "music",
+          path: "/tmp/music",
+          label: "海量音乐",
+          createdAt: 1000,
+        },
+      ],
+      items: Array.from({ length: 200 }, (_, i) => ({
+        id: `m-${i}`,
+        folderId: "m1",
+        kind: "music",
+        name: `track-${i}.mp3`,
+        path: `/tmp/music/track-${i}.mp3`,
+        ext: "mp3",
+        size: 3000,
+        mtimeMs: 3000 - i,
+        durationSec: 180,
+        width: null,
+        height: null,
+      })),
+    })
+
+    const musicView = renderWithQuery(<MusicPanel />)
+    expect(await screen.findByText("200 首歌曲")).toBeTruthy()
+    const renderedTracks = musicView.container.querySelectorAll("li").length
+    expect(renderedTracks).toBeGreaterThan(0)
+    expect(renderedTracks).toBeLessThan(50)
+  })
 })
