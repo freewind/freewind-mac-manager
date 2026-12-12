@@ -834,7 +834,10 @@ export const MediaLibraryPanel = ({
           }
         }}
       >
-        <DialogContent className="w-[min(94vw,64rem)] max-w-[calc(100vw-2rem)] overflow-hidden p-3 sm:max-w-5xl sm:p-4">
+        <DialogContent
+          className="overflow-hidden p-3 sm:p-4"
+          style={{ width: "min(94vw, 1024px)", maxWidth: "calc(100vw - 2rem)" }}
+        >
           {previewPhoto ? (
             <div className="flex min-w-0 flex-col gap-3">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pr-8">
@@ -949,12 +952,13 @@ export const MediaLibraryPanel = ({
         }}
       >
         <DialogContent
-          className={
+          className="overflow-hidden p-3 sm:p-4"
+          style={
             videoDialogSize === "expanded"
-              ? "w-[96vw] max-w-[calc(100vw-1rem)] overflow-hidden p-3 sm:max-w-[96vw] sm:p-4"
+              ? { width: "96vw", maxWidth: "96vw" }
               : videoDialogSize === "compact"
-                ? "w-[min(92vw,42rem)] max-w-[calc(100vw-2rem)] overflow-hidden p-3 sm:max-w-2xl sm:p-4"
-                : "w-[min(94vw,64rem)] max-w-[calc(100vw-2rem)] overflow-hidden p-3 sm:max-w-5xl sm:p-4"
+                ? { width: "min(92vw, 640px)", maxWidth: "calc(100vw - 2rem)" }
+                : { width: "min(94vw, 1024px)", maxWidth: "calc(100vw - 2rem)" }
           }
         >
           {activeVideo ? (
