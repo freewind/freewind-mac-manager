@@ -228,7 +228,7 @@ describe("media feature pages", () => {
       await screen.findByText("共 0 项（图片 0 · 视频 0 · 音乐 0）")
     ).toBeTruthy()
 
-    fireEvent.click(screen.getByRole("button", { name: "视频" }))
+    fireEvent.click(screen.getByRole("switch", { name: "视频" }))
     expect(onChangeKinds).toHaveBeenCalledWith(["photos", "music"])
   })
 

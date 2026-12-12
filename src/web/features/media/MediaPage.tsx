@@ -1,6 +1,6 @@
 import type { MediaKind } from "@shared/media"
 import { PageHeader } from "@web/components/custom/PageHeader"
-import { ToggleGroup, ToggleGroupItem } from "@web/components/ui/toggle-group"
+import { Switch } from "@web/components/ui/switch"
 import { Film, Images, type LucideIcon, Music } from "lucide-react"
 import { MediaLibraryPanel } from "./MediaLibraryPanel"
 import { MEDIA_FILTER_OPTIONS, useMediaKinds } from "./useMediaTab"
@@ -22,29 +22,43 @@ export const MediaPageView = ({ kinds, onChangeKinds }: MediaPageViewProps) => (
       <div className="flex items-center gap-2">
         <PageHeader title="媒体库" />
       </div>
-      <ToggleGroup
-        multiple
-        variant="outline"
+      <fieldset
         aria-label="筛选显示的媒体类型"
-        value={[...kinds]}
-        onValueChange={(values) => {
-          onChangeKinds(values as MediaKind[])
-        }}
+        className="m-0 flex flex-wrap items-center gap-3 border-0 p-0"
       >
         {MEDIA_FILTER_OPTIONS.map((item) => {
           const Icon = KIND_ICONS[item.key]
+          const checked = kinds.includes(item.key)
+          const id = `media-kind-switch-${item.key}`
           return (
-            <ToggleGroupItem
+            <label
               key={item.key}
-              value={item.key}
-              className="gap-1.5 px-3 text-muted-foreground data-[pressed]:border-primary data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary/90 data-[pressed]:hover:text-primary-foreground"
+              htmlFor={id}
+              className="flex cursor-pointer items-center gap-1.5 text-xs font-medium select-none"
             >
-              <Icon className="size-3.5" aria-hidden="true" />
-              {item.label}
-            </ToggleGroupItem>
+              <Switch
+                id={id}
+                size="sm"
+                aria-label={item.label}
+                checked={checked}
+                onCheckedChange={(nextChecked) => {
+                  const next = nextChecked
+                    ? [...kinds, item.key]
+                    : kinds.filter((k) => k !== item.key)
+                  if (next.length > 0) {
+                    onChangeKinds(next)
+                  }
+                }}
+              />
+              <Icon
+                className="size-3.5 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <span>{item.label}</span>
+            </label>
           )
         })}
-      </ToggleGroup>
+      </fieldset>
     </header>
 
     <div className="min-h-0 flex-1 overflow-hidden">
