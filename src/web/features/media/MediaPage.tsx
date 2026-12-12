@@ -37,7 +37,7 @@ export const MediaPageView = ({ kinds, onChangeKinds }: MediaPageViewProps) => (
             <ToggleGroupItem
               key={item.key}
               value={item.key}
-              className="gap-1.5 px-3"
+              className="gap-1.5 px-3 text-muted-foreground data-[pressed]:border-primary data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary/90 data-[pressed]:hover:text-primary-foreground"
             >
               <Icon className="size-3.5" aria-hidden="true" />
               {item.label}
