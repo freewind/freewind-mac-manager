@@ -15,7 +15,18 @@ import { Dialog, DialogContent, DialogTitle } from "@web/components/ui/dialog"
 import { Spinner } from "@web/components/ui/spinner"
 import { MediaDeleteDialog } from "@web/features/media/MediaDeleteDialog"
 import { MediaFolderManagerDialog } from "@web/features/media/MediaFolderManagerDialog"
-import { MediaToolbar } from "@web/features/media/MediaToolbar"
+import { MediaGridCard } from "@web/features/media/MediaGridCard"
+import { MediaListRow } from "@web/features/media/MediaListRow"
+import {
+  type MediaSortBy,
+  MediaToolbar,
+  type MediaViewMode,
+} from "@web/features/media/MediaToolbar"
+import {
+  findVideoSamples,
+  groupMediaByDirectory,
+  sortMediaItems,
+} from "@web/features/media/mediaHelpers"
 import {
   useDeleteMediaItems,
   useMediaLibraryQuery,
@@ -24,17 +35,18 @@ import {
 } from "@web/features/media/queries"
 import { useMediaSelection } from "@web/features/media/useMediaSelection"
 import {
+  VirtualMediaDirectoryGrid,
   VirtualMediaGrid,
   VirtualMediaList,
 } from "@web/features/media/VirtualMediaView"
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Download,
   FolderPlus,
   Images,
   ListOrdered,
+  Maximize2,
   Music,
   Pause,
   Play,
@@ -49,9 +61,44 @@ import {
   ZoomOut,
 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Badge } from "@/registry-reui/bases/base/reui/badge"
 
 const STORAGE_KEY = "media.grid.columns"
+const SORT_STORAGE_KEY = "media.sortBy"
+const VIEW_MODE_STORAGE_KEY = "media.viewMode"
+
+const VALID_SORT_BY = new Set<MediaSortBy>([
+  "mtime-desc",
+  "mtime-asc",
+  "name-asc",
+  "name-desc",
+  "size-desc",
+  "size-asc",
+  "duration-desc",
+])
+
+const readStoredSortBy = (): MediaSortBy => {
+  try {
+    const raw = window.localStorage.getItem(SORT_STORAGE_KEY)
+    if (raw && VALID_SORT_BY.has(raw as MediaSortBy)) {
+      return raw as MediaSortBy
+    }
+  } catch {
+    // 忽略存储限制
+  }
+  return "mtime-desc"
+}
+
+const readStoredViewMode = (): MediaViewMode | null => {
+  try {
+    const raw = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY)
+    if (raw === "grid" || raw === "list" || raw === "folders") {
+      return raw
+    }
+  } catch {
+    // 忽略存储限制
+  }
+  return null
+}
 
 const readStoredColumns = (): number => {
   try {
@@ -83,12 +130,26 @@ export const MediaLibraryPanel = ({
   const [folderId, setFolderId] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
   const [columns, setColumns] = useState(readStoredColumns)
+  const [sortBy, setSortBy] = useState<MediaSortBy>(readStoredSortBy)
+  const [storedViewMode, setStoredViewMode] = useState<MediaViewMode | null>(
+    readStoredViewMode
+  )
   const [foldersOpen, setFoldersOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const [previewPhotoId, setPreviewPhotoId] = useState<string | null>(null)
+  const [customPreviewPhotos, setCustomPreviewPhotos] = useState<
+    readonly MediaItem[] | null
+  >(null)
   const [zoomed, setZoomed] = useState(false)
   const [activeVideoId, setActiveVideoId] = useState<string | null>(null)
+  const [videoPlaying, setVideoPlaying] = useState(true)
+  const [videoTime, setVideoTime] = useState(0)
+  const [videoDuration, setVideoDuration] = useState(0)
+  const [videoMuted, setVideoMuted] = useState(false)
+  const [videoVolume, setVideoVolume] = useState(0.85)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const videoBoxRef = useRef<HTMLDivElement | null>(null)
 
   const [currentMusicId, setCurrentMusicId] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
@@ -119,7 +180,7 @@ export const MediaLibraryPanel = ({
 
   const items = useMemo(() => {
     const keyword = searchQuery.trim().toLowerCase()
-    return allItems.filter((item) => {
+    const filtered = allItems.filter((item) => {
       if (!visibleKindSet.has(item.kind)) return false
       if (folderId && item.folderId !== folderId) return false
       if (
@@ -131,7 +192,17 @@ export const MediaLibraryPanel = ({
       }
       return true
     })
-  }, [allItems, folderId, searchQuery, visibleKindSet])
+    return sortMediaItems(filtered, sortBy)
+  }, [allItems, folderId, searchQuery, sortBy, visibleKindSet])
+
+  const isMusicOnly = visibleKinds.length === 1 && visibleKinds[0] === "music"
+  const viewMode: MediaViewMode =
+    storedViewMode ?? (isMusicOnly ? "list" : "grid")
+
+  const directoryGroups = useMemo(
+    () => groupMediaByDirectory(items, folders),
+    [folders, items]
+  )
 
   const countsByKind = useMemo(() => {
     const counts: Record<MediaKind, number> = {
@@ -162,22 +233,29 @@ export const MediaLibraryPanel = ({
     [allItems]
   )
 
-  const orderedIds = useMemo(() => items.map((item) => item.id), [items])
+  const orderedIds = useMemo(
+    () =>
+      viewMode === "folders"
+        ? directoryGroups.flatMap((group) => group.items.map((item) => item.id))
+        : items.map((item) => item.id),
+    [directoryGroups, items, viewMode]
+  )
   const selection = useMediaSelection(orderedIds)
   const selectedItems = useMemo(
     () => items.filter((item) => selection.selectedSet.has(item.id)),
     [items, selection.selectedSet]
   )
 
+  const previewList = customPreviewPhotos ?? photoItems
   const previewPhotoIndex = useMemo(
     () =>
       previewPhotoId
-        ? photoItems.findIndex((item) => item.id === previewPhotoId)
+        ? previewList.findIndex((item) => item.id === previewPhotoId)
         : -1,
-    [photoItems, previewPhotoId]
+    [previewList, previewPhotoId]
   )
   const previewPhoto: MediaItem | null =
-    previewPhotoIndex >= 0 ? (photoItems[previewPhotoIndex] ?? null) : null
+    previewPhotoIndex >= 0 ? (previewList[previewPhotoIndex] ?? null) : null
 
   const activeVideoIndex = useMemo(
     () =>
@@ -188,6 +266,10 @@ export const MediaLibraryPanel = ({
   )
   const activeVideo: MediaItem | null =
     activeVideoIndex >= 0 ? (videoItems[activeVideoIndex] ?? null) : null
+  const activeVideoSamples = useMemo(
+    () => (activeVideo ? findVideoSamples(activeVideo, allItems) : []),
+    [activeVideo, allItems]
+  )
 
   const musicPlaylist = musicItems.length > 0 ? musicItems : allMusicItems
   const currentMusicIndex = useMemo(() => {
@@ -207,18 +289,36 @@ export const MediaLibraryPanel = ({
     }
   }
 
+  const handleSortByChange = (next: MediaSortBy) => {
+    setSortBy(next)
+    try {
+      window.localStorage.setItem(SORT_STORAGE_KEY, next)
+    } catch {
+      // 忽略存储限制
+    }
+  }
+
+  const handleViewModeChange = (next: MediaViewMode) => {
+    setStoredViewMode(next)
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, next)
+    } catch {
+      // 忽略存储限制
+    }
+  }
+
   const stepPhotoPreview = useCallback(
     (delta: number) => {
-      if (previewPhotoIndex < 0 || photoItems.length === 0) return
+      if (previewPhotoIndex < 0 || previewList.length === 0) return
       const nextIndex =
-        (previewPhotoIndex + delta + photoItems.length) % photoItems.length
-      const next = photoItems[nextIndex]
+        (previewPhotoIndex + delta + previewList.length) % previewList.length
+      const next = previewList[nextIndex]
       if (next) {
         setZoomed(false)
         setPreviewPhotoId(next.id)
       }
     },
-    [photoItems, previewPhotoIndex]
+    [previewList, previewPhotoIndex]
   )
 
   useEffect(() => {
@@ -309,7 +409,6 @@ export const MediaLibraryPanel = ({
     if (next) setPlayMode(next)
   }
 
-  const isMusicOnly = visibleKinds.length === 1 && visibleKinds[0] === "music"
   const effectiveDuration =
     audioDuration > 0 ? audioDuration : (currentTrack?.durationSec ?? 0)
   const showMusicPlayer = currentTrack !== null || musicItems.length > 0
@@ -337,8 +436,14 @@ export const MediaLibraryPanel = ({
             onFolderIdChange={setFolderId}
             searchQuery={searchQuery}
             onSearchQueryChange={setSearchQuery}
-            columns={isMusicOnly ? undefined : columns}
-            onColumnsChange={isMusicOnly ? undefined : handleColumnsChange}
+            sortBy={sortBy}
+            onSortByChange={handleSortByChange}
+            viewMode={viewMode}
+            onViewModeChange={handleViewModeChange}
+            columns={viewMode === "list" ? undefined : columns}
+            onColumnsChange={
+              viewMode === "list" ? undefined : handleColumnsChange
+            }
             scanning={scanMutation.isPending}
             onScan={() => scanMutation.mutate()}
             onOpenFolders={() => setFoldersOpen(true)}
@@ -396,7 +501,7 @@ export const MediaLibraryPanel = ({
               </Button>
             ) : null}
           </div>
-        ) : isMusicOnly ? (
+        ) : viewMode === "list" ? (
           <VirtualMediaList
             items={items}
             estimateItemHeight={56}
@@ -404,116 +509,104 @@ export const MediaLibraryPanel = ({
             scrollKey={scrollKey}
             renderItem={(item, idx) => {
               const selected = selection.selectedSet.has(item.id)
-              const isCurrent = currentMusicId === item.id
+              const isCurrentMusic =
+                item.kind === "music" && currentMusicId === item.id
               return (
-                <div
-                  className={`flex items-center gap-2 px-2.5 py-2 text-sm transition hover:bg-muted/40 ${
-                    isCurrent ? "bg-primary/5" : ""
-                  } ${selected ? "bg-muted/60" : ""}`}
-                >
-                  <button
-                    type="button"
-                    aria-label={`选择 ${item.name}`}
-                    aria-pressed={selected}
-                    onClick={(event) => {
+                <MediaListRow
+                  item={item}
+                  index={idx}
+                  selected={selected}
+                  isCurrentMusic={isCurrentMusic}
+                  playing={playing}
+                  showKindBadge={visibleKinds.length > 1}
+                  onOpen={(event) => {
+                    if (
+                      selection.selectionMode ||
+                      event.shiftKey ||
+                      event.metaKey ||
+                      event.ctrlKey
+                    ) {
                       selection.toggleItem(item.id, {
                         shiftKey: event.shiftKey,
                         metaOrCtrlKey: event.metaKey || event.ctrlKey,
-                        forceMulti: true,
                       })
-                    }}
-                    className={`flex size-5 shrink-0 items-center justify-center rounded border transition ${
-                      selected
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-muted-foreground/40 text-transparent hover:border-foreground"
-                    }`}
-                  >
-                    <Check className="size-3" />
-                  </button>
-
-                  <Button
-                    type="button"
-                    variant={isCurrent ? "default" : "ghost"}
-                    size="icon-xs"
-                    aria-label={
-                      isCurrent && playing
-                        ? `暂停 ${item.name}`
-                        : `播放 ${item.name}`
+                      return
                     }
-                    onClick={() => playTrack(item)}
-                  >
-                    {isCurrent && playing ? (
-                      <Pause className="size-3.5" />
-                    ) : (
-                      <Play className="size-3.5" />
-                    )}
-                  </Button>
-
-                  <button
-                    type="button"
-                    className="min-w-0 flex-1 cursor-pointer text-left"
-                    onClick={(event) => {
-                      if (
-                        selection.selectionMode ||
-                        event.shiftKey ||
-                        event.metaKey ||
-                        event.ctrlKey
-                      ) {
-                        selection.toggleItem(item.id, {
-                          shiftKey: event.shiftKey,
-                          metaOrCtrlKey: event.metaKey || event.ctrlKey,
-                        })
-                        return
-                      }
+                    if (item.kind === "photos") {
+                      setCustomPreviewPhotos(null)
+                      setZoomed(false)
+                      setPreviewPhotoId(item.id)
+                    } else if (item.kind === "videos") {
+                      setActiveVideoId(item.id)
+                    } else {
                       playTrack(item)
-                    }}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="hidden w-6 shrink-0 font-mono text-xs text-muted-foreground tabular-nums sm:inline">
-                        {idx + 1}
-                      </span>
-                      <span
-                        className={`truncate font-medium ${
-                          isCurrent ? "text-primary" : ""
-                        }`}
-                      >
-                        {item.name}
-                      </span>
-                      {isCurrent ? (
-                        <Badge variant="secondary" className="text-[10px]">
-                          {playing ? "播放中" : "已暂停"}
-                        </Badge>
-                      ) : null}
-                    </div>
-                    <div className="truncate text-xs text-muted-foreground sm:pl-8">
-                      {item.path}
-                    </div>
-                  </button>
-
-                  <span className="hidden font-mono text-xs text-muted-foreground tabular-nums sm:inline">
-                    {item.durationSec !== null
-                      ? formatDurationSec(item.durationSec)
-                      : "—"}
-                  </span>
-                  <span className="hidden w-16 text-right text-xs text-muted-foreground md:inline">
-                    {formatBytes(item.size)}
-                  </span>
-
-                  <Button
-                    nativeButton={false}
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={`下载 ${item.name}`}
-                    render={
-                      <a
-                        href={mediaStreamUrl(item.id, true)}
-                        download={item.name}
-                      />
                     }
-                  >
-                    <Download className="size-3.5" />
-                  </Button>
-                </div>
+                  }}
+                  onPlayTrack={() => playTrack(item)}
+                  onToggleSelect={(event) => {
+                    selection.toggleItem(item.id, {
+                      shiftKey: event.shiftKey,
+                      metaOrCtrlKey: event.metaKey || event.ctrlKey,
+                      forceMulti: true,
+                    })
+                  }}
+                />
+              )
+            }}
+          />
+        ) : viewMode === "folders" ? (
+          <VirtualMediaDirectoryGrid
+            groups={directoryGroups}
+            columns={columns}
+            gap={8}
+            estimateRowHeight={(columnWidth) =>
+              columnWidth + (showFileName ? 30 : 0)
+            }
+            getItemKey={(item) => item.id}
+            scrollKey={scrollKey}
+            layoutKey={String(showFileName)}
+            renderItem={(item) => {
+              const selected = selection.selectedSet.has(item.id)
+              const isCurrentMusic =
+                item.kind === "music" && currentMusicId === item.id
+              return (
+                <MediaGridCard
+                  item={item}
+                  selected={selected}
+                  isCurrentMusic={isCurrentMusic}
+                  playing={playing}
+                  showFileName={showFileName}
+                  onOpen={(event) => {
+                    if (
+                      selection.selectionMode ||
+                      event.shiftKey ||
+                      event.metaKey ||
+                      event.ctrlKey
+                    ) {
+                      selection.toggleItem(item.id, {
+                        shiftKey: event.shiftKey,
+                        metaOrCtrlKey: event.metaKey || event.ctrlKey,
+                      })
+                      return
+                    }
+                    if (item.kind === "photos") {
+                      setCustomPreviewPhotos(null)
+                      setZoomed(false)
+                      setPreviewPhotoId(item.id)
+                    } else if (item.kind === "videos") {
+                      setActiveVideoId(item.id)
+                    } else {
+                      playTrack(item)
+                    }
+                  }}
+                  onToggleSelect={(event) => {
+                    selection.toggleItem(item.id, {
+                      shiftKey: event.shiftKey,
+                      metaOrCtrlKey: event.metaKey || event.ctrlKey,
+                      forceMulti: true,
+                    })
+                  }}
+                />
               )
             }}
           />
@@ -532,132 +625,44 @@ export const MediaLibraryPanel = ({
               const selected = selection.selectedSet.has(item.id)
               const isCurrentMusic =
                 item.kind === "music" && currentMusicId === item.id
-
-              const handleOpenItem = (event: React.MouseEvent) => {
-                if (
-                  selection.selectionMode ||
-                  event.shiftKey ||
-                  event.metaKey ||
-                  event.ctrlKey
-                ) {
-                  selection.toggleItem(item.id, {
-                    shiftKey: event.shiftKey,
-                    metaOrCtrlKey: event.metaKey || event.ctrlKey,
-                  })
-                  return
-                }
-                if (item.kind === "photos") {
-                  setZoomed(false)
-                  setPreviewPhotoId(item.id)
-                } else if (item.kind === "videos") {
-                  setActiveVideoId(item.id)
-                } else {
-                  playTrack(item)
-                }
-              }
-
               return (
-                <div
-                  className={`group flex flex-col overflow-hidden rounded-md border bg-card transition ${
-                    selected ? "ring-2 ring-primary ring-offset-1" : ""
-                  } ${isCurrentMusic ? "ring-2 ring-primary" : ""}`}
-                >
-                  <div className="relative aspect-square overflow-hidden bg-muted/30">
-                    <button
-                      type="button"
-                      aria-label={
-                        item.kind === "photos"
-                          ? `预览 ${item.name}`
-                          : item.kind === "music" && isCurrentMusic && playing
-                            ? `暂停 ${item.name}`
-                            : `播放 ${item.name}`
-                      }
-                      className="block size-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={handleOpenItem}
-                    >
-                      {item.kind === "music" ? (
-                        <div className="flex size-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-muted/80 to-muted p-3">
-                          <span
-                            className={`flex size-12 items-center justify-center rounded-full shadow ${
-                              isCurrentMusic
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-background/85 text-foreground"
-                            }`}
-                          >
-                            {isCurrentMusic && playing ? (
-                              <Pause className="size-5" />
-                            ) : (
-                              <Music className="size-5" />
-                            )}
-                          </span>
-                          {showFileName ? null : (
-                            <span className="line-clamp-2 text-center text-xs font-medium">
-                              {item.name}
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        <>
-                          <img
-                            src={mediaThumbUrl(item.id)}
-                            alt={item.name}
-                            loading="lazy"
-                            decoding="async"
-                            className="size-full object-cover transition duration-200 group-hover:scale-[1.03]"
-                          />
-                          {item.kind === "videos" ? (
-                            <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                              <span className="flex size-10 items-center justify-center rounded-full bg-black/55 text-white shadow">
-                                <Play className="size-5 fill-current" />
-                              </span>
-                            </span>
-                          ) : null}
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-label={`选择 ${item.name}`}
-                      aria-pressed={selected}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        selection.toggleItem(item.id, {
-                          shiftKey: event.shiftKey,
-                          metaOrCtrlKey: event.metaKey || event.ctrlKey,
-                          forceMulti: true,
-                        })
-                      }}
-                      className={`absolute top-1.5 left-1.5 flex size-6 items-center justify-center rounded-full border shadow-sm transition ${
-                        selected
-                          ? "border-primary bg-primary text-primary-foreground opacity-100"
-                          : "border-white/80 bg-black/45 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100"
-                      }`}
-                    >
-                      <Check className="size-3.5" />
-                    </button>
-
-                    {item.durationSec !== null ? (
-                      <span className="pointer-events-none absolute right-1.5 bottom-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[11px] text-white tabular-nums">
-                        {formatDurationSec(item.durationSec)}
-                      </span>
-                    ) : null}
-
-                    {showFileName ? null : (
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 py-1 text-[11px] text-white opacity-0 transition group-hover:opacity-100">
-                        <div className="truncate">{item.name}</div>
-                      </div>
-                    )}
-                  </div>
-                  {showFileName ? (
-                    <div
-                      className="border-t px-2 py-1.5 text-center text-xs font-medium"
-                      title={item.name}
-                    >
-                      <div className="truncate">{item.name}</div>
-                    </div>
-                  ) : null}
-                </div>
+                <MediaGridCard
+                  item={item}
+                  selected={selected}
+                  isCurrentMusic={isCurrentMusic}
+                  playing={playing}
+                  showFileName={showFileName}
+                  onOpen={(event) => {
+                    if (
+                      selection.selectionMode ||
+                      event.shiftKey ||
+                      event.metaKey ||
+                      event.ctrlKey
+                    ) {
+                      selection.toggleItem(item.id, {
+                        shiftKey: event.shiftKey,
+                        metaOrCtrlKey: event.metaKey || event.ctrlKey,
+                      })
+                      return
+                    }
+                    if (item.kind === "photos") {
+                      setCustomPreviewPhotos(null)
+                      setZoomed(false)
+                      setPreviewPhotoId(item.id)
+                    } else if (item.kind === "videos") {
+                      setActiveVideoId(item.id)
+                    } else {
+                      playTrack(item)
+                    }
+                  }}
+                  onToggleSelect={(event) => {
+                    selection.toggleItem(item.id, {
+                      shiftKey: event.shiftKey,
+                      metaOrCtrlKey: event.metaKey || event.ctrlKey,
+                      forceMulti: true,
+                    })
+                  }}
+                />
               )
             }}
           />
@@ -822,15 +827,16 @@ export const MediaLibraryPanel = ({
         onOpenChange={(open) => {
           if (!open) {
             setPreviewPhotoId(null)
+            setCustomPreviewPhotos(null)
             setZoomed(false)
           }
         }}
       >
-        <DialogContent className="max-w-5xl p-3 sm:p-4">
+        <DialogContent className="w-[min(94vw,64rem)] max-w-[calc(100vw-2rem)] overflow-hidden p-3 sm:max-w-5xl sm:p-4">
           {previewPhoto ? (
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
-                <DialogTitle className="min-w-0 truncate text-sm font-medium">
+            <div className="flex min-w-0 flex-col gap-3">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pr-8">
+                <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">
                   {previewPhoto.name}
                 </DialogTitle>
                 <div className="flex items-center gap-1.5">
@@ -864,24 +870,28 @@ export const MediaLibraryPanel = ({
                 </div>
               </div>
 
-              <div className="relative flex max-h-[72vh] min-h-64 items-center justify-center overflow-auto rounded-md bg-black/90 p-2">
+              <div className="relative flex max-h-[72vh] min-h-64 overflow-auto rounded-md bg-black/90 p-2">
                 <button
                   type="button"
                   aria-label={zoomed ? "缩小至适应窗口" : "放大预览图片"}
                   onClick={() => setZoomed((prev) => !prev)}
-                  className="flex items-center justify-center border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={
+                    zoomed
+                      ? "m-auto flex w-[180%] shrink-0 items-center justify-center border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      : "m-auto flex items-center justify-center border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  }
                 >
                   <img
                     src={mediaStreamUrl(previewPhoto.id)}
                     alt={previewPhoto.name}
                     className={
                       zoomed
-                        ? "max-h-none max-w-none cursor-zoom-out"
+                        ? "h-auto w-full max-h-none max-w-none cursor-zoom-out"
                         : "max-h-[68vh] max-w-full cursor-zoom-in object-contain"
                     }
                   />
                 </button>
-                {photoItems.length > 1 ? (
+                {previewList.length > 1 ? (
                   <>
                     <Button
                       type="button"
@@ -915,7 +925,7 @@ export const MediaLibraryPanel = ({
                     ? ` · ${previewPhoto.width}×${previewPhoto.height}`
                     : ""}
                   {` · ${formatTimestamp(Math.floor(previewPhoto.mtimeMs / 1000))}`}
-                  {` · ${previewPhotoIndex + 1} / ${photoItems.length}`}
+                  {` · ${previewPhotoIndex + 1} / ${previewList.length}`}
                 </span>
               </div>
             </div>
@@ -930,11 +940,11 @@ export const MediaLibraryPanel = ({
           if (!open) setActiveVideoId(null)
         }}
       >
-        <DialogContent className="max-w-5xl p-3 sm:p-4">
+        <DialogContent className="w-[min(94vw,64rem)] max-w-[calc(100vw-2rem)] overflow-hidden p-3 sm:max-w-5xl sm:p-4">
           {activeVideo ? (
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
-                <DialogTitle className="min-w-0 truncate text-sm font-medium">
+            <div className="flex min-w-0 flex-col gap-3">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pr-8">
+                <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">
                   {activeVideo.name}
                 </DialogTitle>
                 <div className="flex items-center gap-1.5">
@@ -977,16 +987,192 @@ export const MediaLibraryPanel = ({
                 </div>
               </div>
 
-              <video
-                key={activeVideo.id}
-                src={mediaStreamUrl(activeVideo.id)}
-                controls
-                autoPlay
-                playsInline
-                className="max-h-[70vh] w-full rounded-md bg-black"
+              <div
+                ref={videoBoxRef}
+                className="flex flex-col overflow-hidden rounded-md border bg-black"
               >
-                <track kind="captions" label="无内置字幕" />
-              </video>
+                <video
+                  ref={videoRef}
+                  key={activeVideo.id}
+                  src={mediaStreamUrl(activeVideo.id)}
+                  autoPlay
+                  playsInline
+                  muted={videoMuted}
+                  onClick={() => {
+                    const el = videoRef.current
+                    if (!el) return
+                    if (el.paused) {
+                      void el.play()
+                    } else {
+                      el.pause()
+                    }
+                  }}
+                  onPlay={() => setVideoPlaying(true)}
+                  onPause={() => setVideoPlaying(false)}
+                  onLoadedMetadata={(event) => {
+                    const d = event.currentTarget.duration
+                    setVideoDuration(
+                      Number.isFinite(d) ? d : (activeVideo.durationSec ?? 0)
+                    )
+                    setVideoTime(0)
+                    event.currentTarget.volume = videoVolume
+                  }}
+                  onTimeUpdate={(event) => {
+                    setVideoTime(event.currentTarget.currentTime)
+                  }}
+                  onEnded={() => setVideoPlaying(false)}
+                  className="max-h-[62vh] w-full cursor-pointer object-contain"
+                >
+                  <track kind="captions" label="无内置字幕" />
+                </video>
+
+                <div className="flex items-center gap-2 border-t border-white/10 bg-zinc-900/95 px-3 py-2 text-xs text-zinc-100">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-zinc-100 hover:bg-white/15 hover:text-white"
+                    aria-label={videoPlaying ? "暂停视频" : "播放视频"}
+                    onClick={() => {
+                      const el = videoRef.current
+                      if (!el) return
+                      if (el.paused) {
+                        void el.play()
+                      } else {
+                        el.pause()
+                      }
+                    }}
+                  >
+                    {videoPlaying ? (
+                      <Pause className="size-4" />
+                    ) : (
+                      <Play className="size-4" />
+                    )}
+                  </Button>
+
+                  <span className="shrink-0 font-mono text-[11px] text-zinc-300 tabular-nums">
+                    {formatDurationSec(videoTime)} /{" "}
+                    {formatDurationSec(
+                      videoDuration > 0
+                        ? videoDuration
+                        : (activeVideo.durationSec ?? 0)
+                    )}
+                  </span>
+
+                  <input
+                    type="range"
+                    aria-label="视频进度"
+                    min={0}
+                    max={Math.max(
+                      1,
+                      videoDuration > 0
+                        ? videoDuration
+                        : (activeVideo.durationSec ?? 1)
+                    )}
+                    step={0.5}
+                    value={Math.min(
+                      videoTime,
+                      Math.max(
+                        1,
+                        videoDuration > 0
+                          ? videoDuration
+                          : (activeVideo.durationSec ?? 1)
+                      )
+                    )}
+                    onChange={(event) => {
+                      const next = Number(event.target.value)
+                      setVideoTime(next)
+                      if (videoRef.current) {
+                        videoRef.current.currentTime = next
+                      }
+                    }}
+                    className="h-1.5 flex-1 cursor-pointer accent-primary"
+                  />
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-zinc-100 hover:bg-white/15 hover:text-white"
+                    aria-label={videoMuted ? "取消静音视频" : "静音视频"}
+                    onClick={() => setVideoMuted((prev) => !prev)}
+                  >
+                    {videoMuted || videoVolume === 0 ? (
+                      <VolumeX className="size-4" />
+                    ) : (
+                      <Volume2 className="size-4" />
+                    )}
+                  </Button>
+
+                  <input
+                    type="range"
+                    aria-label="视频音量"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={videoMuted ? 0 : videoVolume}
+                    onChange={(event) => {
+                      const next = Number(event.target.value)
+                      setVideoMuted(false)
+                      setVideoVolume(next)
+                      if (videoRef.current) {
+                        videoRef.current.volume = next
+                      }
+                    }}
+                    className="hidden h-1.5 w-16 cursor-pointer accent-primary sm:block"
+                  />
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-zinc-100 hover:bg-white/15 hover:text-white"
+                    aria-label="全屏播放"
+                    onClick={() => {
+                      const target = videoBoxRef.current ?? videoRef.current
+                      if (document.fullscreenElement) {
+                        void document.exitFullscreen()
+                      } else {
+                        void target?.requestFullscreen?.()
+                      }
+                    }}
+                  >
+                    <Maximize2 className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+
+              {activeVideoSamples.length > 0 ? (
+                <div className="space-y-1.5 border-t pt-2.5">
+                  <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                    <span>Sample 图片（{activeVideoSamples.length}）</span>
+                    <span>点击查看大图</span>
+                  </div>
+                  <div className="grid max-h-40 grid-cols-4 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-6">
+                    {activeVideoSamples.map((sample) => (
+                      <button
+                        key={sample.id}
+                        type="button"
+                        aria-label={`预览 ${sample.name}`}
+                        onClick={() => {
+                          setCustomPreviewPhotos(activeVideoSamples)
+                          setZoomed(false)
+                          setPreviewPhotoId(sample.id)
+                        }}
+                        className="group relative aspect-video cursor-pointer overflow-hidden rounded border bg-muted/30 transition hover:ring-2 hover:ring-primary"
+                      >
+                        <img
+                          src={mediaThumbUrl(sample.id)}
+                          alt={sample.name}
+                          loading="lazy"
+                          decoding="async"
+                          className="size-full object-cover transition group-hover:scale-105"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span className="break-all">{activeVideo.path}</span>

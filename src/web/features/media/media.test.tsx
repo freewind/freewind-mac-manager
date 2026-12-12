@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { MediaLibraryPanel } from "@web/features/media/MediaLibraryPanel"
 import { MediaPageView } from "@web/features/media/MediaPage"
 import type { ReactNode } from "react"
@@ -307,5 +308,194 @@ describe("media feature pages", () => {
     const renderedTracks = listView.container.querySelectorAll("li").length
     expect(renderedTracks).toBeGreaterThan(0)
     expect(renderedTracks).toBeLessThan(50)
+  })
+
+  it("支持多格/列表/按目录分块切换及常用排序方式", async () => {
+    const user = userEvent.setup()
+    mockClientApi.fetchMediaLibrary.mockResolvedValue({
+      lastScannedAt: 2000,
+      folders: [
+        {
+          id: "f1",
+          path: "/tmp/media",
+          label: "媒体根目录",
+          createdAt: 1000,
+        },
+      ],
+      items: [
+        {
+          id: "root-1",
+          folderId: "f1",
+          kind: "photos",
+          name: "root-b.jpg",
+          path: "/tmp/media/root-b.jpg",
+          ext: "jpg",
+          size: 500,
+          mtimeMs: 1000,
+          durationSec: null,
+          width: 800,
+          height: 600,
+        },
+        {
+          id: "sub-1",
+          folderId: "f1",
+          kind: "photos",
+          name: "sub-a.jpg",
+          path: "/tmp/media/sub/sub-a.jpg",
+          ext: "jpg",
+          size: 3000,
+          mtimeMs: 3000,
+          durationSec: null,
+          width: 800,
+          height: 600,
+        },
+        {
+          id: "deep-1",
+          folderId: "f1",
+          kind: "videos",
+          name: "deep-c.mp4",
+          path: "/tmp/media/sub/deep/deep-c.mp4",
+          ext: "mp4",
+          size: 2000,
+          mtimeMs: 2000,
+          durationSec: 60,
+          width: 1920,
+          height: 1080,
+        },
+      ],
+    })
+
+    const { container } = renderWithQuery(
+      <MediaLibraryPanel visibleKinds={["photos", "videos", "music"]} />
+    )
+    expect(
+      await screen.findByText("共 3 项（图片 2 · 视频 1 · 音乐 0）")
+    ).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "列表" }))
+    expect(window.localStorage.getItem("media.viewMode")).toBe("list")
+    expect(
+      container.querySelector('[data-virtual-scroll="list"]')
+    ).not.toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "按目录分块" }))
+    expect(window.localStorage.getItem("media.viewMode")).toBe("folders")
+    expect(screen.getByText("媒体根目录")).toBeTruthy()
+    expect(screen.getByText("sub")).toBeTruthy()
+    expect(screen.getByText("sub/deep")).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "列表" }))
+    await user.click(screen.getByRole("combobox", { name: "排序方式" }))
+    await user.click(await screen.findByRole("option", { name: "文件最大" }))
+    expect(window.localStorage.getItem("media.sortBy")).toBe("size-desc")
+    const listItems = Array.from(container.querySelectorAll("li")).map(
+      (li) => li.textContent ?? ""
+    )
+    expect(listItems[0]).toContain("sub-a.jpg")
+    expect(listItems[1]).toContain("deep-c.mp4")
+    expect(listItems[2]).toContain("root-b.jpg")
+  })
+
+  it("视频弹窗嵌入同级及 samples 目录图片，点击可看大图并前后切换", async () => {
+    mockClientApi.fetchMediaLibrary.mockResolvedValue({
+      lastScannedAt: 2000,
+      folders: [
+        {
+          id: "f1",
+          path: "/tmp/media",
+          label: "媒体目录",
+          createdAt: 1000,
+        },
+      ],
+      items: [
+        {
+          id: "v1",
+          folderId: "f1",
+          kind: "videos",
+          name: "movie.mp4",
+          path: "/tmp/media/movie.mp4",
+          ext: "mp4",
+          size: 10240,
+          mtimeMs: 5000,
+          durationSec: 120,
+          width: 1920,
+          height: 1080,
+        },
+        {
+          id: "s1",
+          folderId: "f1",
+          kind: "photos",
+          name: "cover.jpg",
+          path: "/tmp/media/cover.jpg",
+          ext: "jpg",
+          size: 1000,
+          mtimeMs: 4000,
+          durationSec: null,
+          width: 800,
+          height: 600,
+        },
+        {
+          id: "s2",
+          folderId: "f1",
+          kind: "photos",
+          name: "movie.mp4-1.png",
+          path: "/tmp/media/movie.mp4.samples/movie.mp4-1.png",
+          ext: "png",
+          size: 1000,
+          mtimeMs: 3000,
+          durationSec: null,
+          width: 800,
+          height: 600,
+        },
+        {
+          id: "s3",
+          folderId: "f1",
+          kind: "photos",
+          name: "movie.mp4-2.png",
+          path: "/tmp/media/movie.mp4.samples/movie.mp4-2.png",
+          ext: "png",
+          size: 1000,
+          mtimeMs: 2000,
+          durationSec: null,
+          width: 800,
+          height: 600,
+        },
+        {
+          id: "other-s",
+          folderId: "f1",
+          kind: "photos",
+          name: "other.mp4-1.png",
+          path: "/tmp/media/other.mp4.samples/other.mp4-1.png",
+          ext: "png",
+          size: 1000,
+          mtimeMs: 1000,
+          durationSec: null,
+          width: 800,
+          height: 600,
+        },
+      ],
+    })
+
+    renderWithQuery(<MediaLibraryPanel visibleKinds={["videos"]} />)
+    expect(await screen.findByText("02:00")).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "播放 movie.mp4" }))
+    expect(await screen.findByText("Sample 图片（3）")).toBeTruthy()
+    expect(screen.queryByLabelText("预览 other.mp4-1.png")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "预览 cover.jpg" }))
+    expect(
+      await screen.findByRole("heading", { name: "cover.jpg" })
+    ).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "下一张" }))
+    expect(
+      await screen.findByRole("heading", { name: "movie.mp4-1.png" })
+    ).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "上一张" }))
+    expect(
+      await screen.findByRole("heading", { name: "cover.jpg" })
+    ).toBeTruthy()
   })
 })

@@ -25,6 +25,10 @@ import {
   Download,
   FolderCog,
   FolderSearch,
+  FolderTree,
+  LayoutGrid,
+  List,
+  type LucideIcon,
   Minus,
   Plus,
   RefreshCw,
@@ -37,12 +41,46 @@ import { useRef, useState } from "react"
 import { Badge } from "@/registry-reui/bases/base/reui/badge"
 import { MediaIndexDiscoveryDialog } from "./MediaIndexDiscoveryDialog"
 
+export type MediaViewMode = "grid" | "list" | "folders"
+export type MediaSortBy =
+  | "mtime-desc"
+  | "mtime-asc"
+  | "name-asc"
+  | "name-desc"
+  | "size-desc"
+  | "size-asc"
+  | "duration-desc"
+
+const SORT_OPTIONS: readonly { key: MediaSortBy; label: string }[] = [
+  { key: "mtime-desc", label: "最新修改" },
+  { key: "mtime-asc", label: "最早修改" },
+  { key: "name-asc", label: "名称 A-Z" },
+  { key: "name-desc", label: "名称 Z-A" },
+  { key: "size-desc", label: "文件最大" },
+  { key: "size-asc", label: "文件最小" },
+  { key: "duration-desc", label: "时长最长" },
+]
+
+const VIEW_MODE_OPTIONS: readonly {
+  key: MediaViewMode
+  label: string
+  icon: LucideIcon
+}[] = [
+  { key: "grid", label: "多格", icon: LayoutGrid },
+  { key: "list", label: "列表", icon: List },
+  { key: "folders", label: "按目录分块", icon: FolderTree },
+]
+
 type MediaToolbarProps = {
   folders: MediaFolder[]
   folderId: string
   onFolderIdChange: (next: string) => void
   searchQuery: string
   onSearchQueryChange: (next: string) => void
+  sortBy?: MediaSortBy
+  onSortByChange?: (next: MediaSortBy) => void
+  viewMode?: MediaViewMode
+  onViewModeChange?: (next: MediaViewMode) => void
   columns?: number
   onColumnsChange?: (next: number) => void
   scanning: boolean
@@ -68,6 +106,10 @@ export const MediaToolbar = ({
   onFolderIdChange,
   searchQuery,
   onSearchQueryChange,
+  sortBy = "mtime-desc",
+  onSortByChange,
+  viewMode = "grid",
+  onViewModeChange,
   columns,
   onColumnsChange,
   scanning,
@@ -150,6 +192,59 @@ export const MediaToolbar = ({
             ))}
           </SelectContent>
         </Select>
+
+        {onSortByChange ? (
+          <Select
+            value={sortBy}
+            onValueChange={(value) => {
+              if (value) onSortByChange(value as MediaSortBy)
+            }}
+          >
+            <SelectTrigger className="w-32" aria-label="排序方式">
+              <SelectValue>
+                {SORT_OPTIONS.find((o) => o.key === sortBy)?.label ??
+                  "最新修改"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {SORT_OPTIONS.map((option) => (
+                <SelectItem key={option.key} value={option.key}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+
+        {onViewModeChange ? (
+          <fieldset
+            aria-label="显示方式"
+            className="m-0 inline-flex items-center rounded-md border bg-muted/40 p-0.5"
+          >
+            {VIEW_MODE_OPTIONS.map((option) => {
+              const Icon = option.icon
+              const active = viewMode === option.key
+              return (
+                <Button
+                  key={option.key}
+                  type="button"
+                  variant={active ? "secondary" : "ghost"}
+                  size="xs"
+                  aria-pressed={active}
+                  onClick={() => onViewModeChange(option.key)}
+                  className={
+                    active
+                      ? "bg-background text-foreground shadow-xs hover:bg-background"
+                      : "text-muted-foreground hover:text-foreground"
+                  }
+                >
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  <span>{option.label}</span>
+                </Button>
+              )
+            })}
+          </fieldset>
+        ) : null}
 
         {typeof columns === "number" && onColumnsChange ? (
           <div className="flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs">
